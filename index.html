@@ -427,7 +427,18 @@ const AudioSys = {
     switch (name) {
       // Sword slash — loud whoosh: filtered noise sweeping down + a low thump.
       case 'slash': this.noise(0.35, 0.8, 3000, 0, 800); this.tone(160, 0.18, 'sine', 0.3, 0, 70); break;
-      case 'hit': this.tone(190, 0.1, 'square', 0.16, 0, 90); break;
+      // Warrior grunt — the CHARACTER's voice on every sword swing (Dell:
+      // the attack had no sound from the character). A rough vocal "hah!":
+      // low sawtooth dropping in pitch + breathy noise, cuts through music.
+      case 'grunt': this.tone(150, 0.14, 'sawtooth', 0.45, 0, 85); this.noise(0.12, 0.25, 900); break;
+      // Skill yell — louder, longer battle cry for Q/E/F/V.
+      case 'yell': this.tone(180, 0.28, 'sawtooth', 0.5, 0, 110); this.tone(360, 0.2, 'sawtooth', 0.25, 0, 180); this.noise(0.2, 0.3, 1200); break;
+      // Monster growl — low rough roar when a monster strikes.
+      case 'growl': this.tone(65, 0.4, 'sawtooth', 0.5, 0, 45); this.tone(98, 0.4, 'sawtooth', 0.3, 0, 60); this.noise(0.35, 0.3, 300); break;
+      // Sword HIT on a monster — metallic "shing/clang", NOT a dull "tuk"
+      // (Dell: the old square tone sounded like knocking). Inharmonic
+      // metallic partials + a sharp impact transient.
+      case 'hit': this.tone(2093, 0.16, 'triangle', 0.22); this.tone(2960, 0.1, 'triangle', 0.15); this.tone(4177, 0.06, 'sine', 0.1); this.noise(0.06, 0.5, 5000); break;
       case 'hurt': this.tone(220, 0.25, 'triangle', 0.22, 0, 130); break;
       case 'pickup': this.tone(880, 0.12, 'sine', 0.22); this.tone(1318, 0.18, 'sine', 0.22, 0.09); break;
       case 'chest': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.2, i * 0.07)); break;
@@ -1522,6 +1533,11 @@ function spawnMonster(island, type, index) {
     hp: cfg.hp, maxHp: cfg.hp, alive: true,
     yaw: Math.random() * Math.PI * 2, attackT: 0, flashT: 0, walkPhase: Math.random() * 6,
     wanderT: 0, wanderYaw: Math.random() * Math.PI * 2,
+    // Attack animation state: 0 = idle, 1 = wind-up (rear back, telegraph),
+    // 2 = strike (lunge forward, damage lands here). The old 0.35 m
+    // setTimeout lunge was invisible — Dell: monsters just walked in and
+    // damaged with no visible attack, stiff like robots.
+    atkPhase: 0, atkT: 0,
   };
   outer.rotation.y = m.yaw;
   island.monsters.push(m);
@@ -2138,9 +2154,14 @@ function normalAttack() {
   if (state.mode !== 'playing' || player.cd.attack > 0) return;
   player.cd.attack = CFG.player.attackCooldown;
   faceNearestEnemy(8);
-  showSlash(0xffc21c); // saturated gold crescent on every sword attack
-  triggerSlashAnim(); // procedural bone slash — arm + sword visibly swing
+  // NO arc fan on the normal attack (Dell: the fan reads as a giant pale
+  // fan) — just the sword swing + a small gold spark burst + the warrior's
+  // grunt. Skills keep their arcs (showSlash is still used by Q/E/F/V).
+  AudioSys.resume();
+  AudioSys.sfx('grunt');
   AudioSys.sfx('slash');
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.7, 1.4, Math.cos(player.yaw) * 1.7)), 0xffc21c, 8, 6, 0.5, 0.6);
+  triggerSlashAnim(); // procedural bone slash — arm + sword visibly swing
   const dmg = CFG.player.baseAttack * player.weapon.attackMul;
   const hits = enemiesInCone(player.pos, player.yaw, CFG.player.attackRange, CFG.player.attackArc);
   for (const { m } of hits) { damageMonster(m, dmg, false); AudioSys.sfx('hit'); }
@@ -2159,6 +2180,8 @@ function useSkill(key) {
   }
   player.cd[key] = sk.cooldown;
   triggerSlashAnim(); // every skill reads as an attack — arm visibly swings
+  AudioSys.resume();
+  AudioSys.sfx('yell'); // the warrior shouts when a skill fires
   faceNearestEnemy(10);
   if (key === 'q') {
     // Flame Dash
@@ -2316,20 +2339,43 @@ function updateMonsters(dt) {
       el.bossFill.style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
     }
     if (d < m.cfg.aggro && state.mode === 'playing' && player.hp > 0) {
-      // Chase, stop at attack range
-      if (d > m.cfg.range) {
+      // Attack: a VISIBLE wind-up then strike (Dell: monsters just walked
+      // in and damaged with no visible attack, stiff like robots). The
+      // monster rears back to telegraph, then lunges forward and the
+      // damage, red slash + growl all land at the strike — never silently.
+      if (m.atkPhase === 1) {
+        // Wind-up: rear back + lean back for 0.28 s.
+        m.atkT -= dt;
+        m.inner.position.z = -0.35;
+        m.inner.rotation.x = -0.15;
+        if (m.atkT <= 0) {
+          // STRIKE: lunge forward + lean in, red slash at the player,
+          // growl, and the damage lands NOW.
+          m.atkPhase = 2; m.atkT = 0.2;
+          m.inner.position.z = 0.8; m.inner.rotation.x = 0.2;
+          AudioSys.sfx('growl');
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff2a2a, 10, 5, 0.4, 0.9);
+          hurtPlayer(m.cfg.damage);
+        }
+      } else if (m.atkPhase === 2) {
+        // Strike recover: hold the lunge briefly, then reset.
+        m.atkT -= dt;
+        if (m.atkT <= 0) {
+          m.atkPhase = 0;
+          m.inner.position.z = 0; m.inner.rotation.x = 0;
+        }
+      } else if (d > m.cfg.range) {
+        // Chase, stop at attack range
         const sp = m.cfg.speed;
         mp.x += dx / d * sp * dt;
         mp.z += dz / d * sp * dt;
         m.walkPhase += dt * 9;
         m.yaw = lerpAngle(m.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8));
       } else if (m.attackT <= 0) {
+        // Start the wind-up (damage lands at the strike, not here).
+        m.atkPhase = 1; m.atkT = 0.28;
         m.attackT = m.cfg.attackCooldown;
         m.yaw = Math.atan2(dx, dz);
-        // Lunge visual
-        m.inner.position.z = 0.35;
-        setTimeout(() => { m.inner.position.z = 0; }, 180);
-        hurtPlayer(m.cfg.damage);
       }
     } else {
       // Wander slowly

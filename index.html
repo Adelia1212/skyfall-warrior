@@ -1,0 +1,1968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Skyfall Warrior — Z-Axis Awards</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a0f2e;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #fff; }
+  #game-container { position: fixed; inset: 0; }
+  #game-container canvas { display: block; }
+
+  /* ---------- HUD (z-index 25: ABOVE overlays so buttons stay clickable) ---------- */
+  #hud { position: fixed; inset: 0; z-index: 25; pointer-events: none; display: none; }
+  #hud .panel { background: rgba(10, 6, 24, 0.62); border: 1px solid rgba(255, 190, 90, 0.45);
+    border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(3px); }
+  #player-panel { position: absolute; top: 12px; left: 12px; min-width: 240px; }
+  #player-panel .nick { font-size: 19px; font-weight: 800; color: #ffd76a; letter-spacing: 0.5px; }
+  #player-panel .sub { font-size: 12px; color: #e8d9ff; opacity: 0.9; margin-top: 2px; }
+  .bar-outer { height: 14px; background: rgba(0,0,0,0.55); border-radius: 7px; overflow: hidden; margin-top: 6px; border: 1px solid rgba(255,255,255,0.25); }
+  .bar-inner { height: 100%; border-radius: 7px; transition: width 0.15s linear; }
+  #hp-fill { width: 100%; background: linear-gradient(90deg, #ff4d4d, #ff8a5c); }
+  #hp-text { font-size: 12px; margin-top: 3px; color: #ffd9d9; }
+  #stats-row { display: flex; gap: 14px; margin-top: 7px; font-size: 15px; font-weight: 700; }
+  #stats-row span b { color: #ffd76a; }
+  #island-name { font-size: 13px; color: #9be7ff; margin-top: 5px; font-weight: 600; }
+  #enemies-left { font-size: 12px; color: #ffb3b3; margin-top: 2px; }
+
+  #boss-wrap { position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    width: min(520px, 60vw); text-align: center; display: none; }
+  #boss-wrap .boss-name { font-size: 16px; font-weight: 800; color: #ff5c5c; text-shadow: 0 2px 8px #000; }
+  #boss-fill { background: linear-gradient(90deg, #a10000, #ff3b3b); }
+
+  #top-buttons { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; pointer-events: auto; }
+  .hud-btn { width: 46px; height: 46px; border-radius: 12px; border: 1px solid rgba(255,190,90,0.55);
+    background: rgba(10, 6, 24, 0.7); color: #ffd76a; font-size: 21px; cursor: pointer; }
+  .hud-btn:hover { background: rgba(60, 30, 90, 0.85); }
+  .hud-btn.rec-on { background: #c00; color: #fff; border-color: #ff8080; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: 0.55; } }
+  #rec-label { position: absolute; top: 64px; right: 12px; font-size: 13px; font-weight: 800; color: #ff6b6b;
+    text-shadow: 0 1px 4px #000; display: none; }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+    border-radius: 50%; border: 2px solid rgba(255, 215, 106, 0.9); box-shadow: 0 0 6px rgba(0,0,0,0.8); }
+
+  #banner { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center;
+    font-size: 34px; font-weight: 900; color: #ffd76a; text-shadow: 0 3px 14px #000, 0 0 30px rgba(255,150,50,0.6);
+    opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; }
+  #banner.show { opacity: 1; }
+  #banner-sub { position: absolute; top: calc(22% + 46px); left: 50%; transform: translateX(-50%);
+    font-size: 16px; color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  #banner-sub.show { opacity: 1; }
+  #hint { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); font-size: 14px;
+    color: #fff; background: rgba(0,0,0,0.55); padding: 6px 14px; border-radius: 20px; display: none; }
+
+  #watermark { position: absolute; bottom: 10px; right: 12px; font-size: 12px; font-weight: 700;
+    color: rgba(255,255,255,0.55); text-shadow: 0 1px 4px #000; pointer-events: none; }
+
+  /* ---------- Skill bar ---------- */
+  #skill-bar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
+  .skill { width: 62px; text-align: center; }
+  .skill .icon { position: relative; width: 56px; height: 56px; margin: 0 auto; border-radius: 14px;
+    border: 2px solid rgba(255, 215, 106, 0.7); background: rgba(10, 6, 24, 0.72);
+    font-size: 26px; line-height: 52px; overflow: hidden; }
+  .skill .icon .cd { position: absolute; inset: 0; background: rgba(0,0,0,0.72); color: #fff;
+    font-size: 22px; font-weight: 800; line-height: 56px; display: none; }
+  .skill .icon.ready { border-color: #7dff9e; box-shadow: 0 0 12px rgba(125,255,158,0.55); }
+  .skill .icon.ult-ready { border-color: #ff9d00; box-shadow: 0 0 16px rgba(255,157,0,0.8); animation: pulse 1s infinite; }
+  .skill .key { font-size: 11px; font-weight: 800; color: #ffd76a; margin-top: 3px; }
+  .skill .nm { font-size: 10px; color: #ddd; }
+  #energy-wrap { width: 150px; margin-bottom: 4px; }
+  #energy-wrap .lbl { font-size: 11px; font-weight: 800; color: #ffb347; text-align: center; }
+  #energy-fill { background: linear-gradient(90deg, #ff9d00, #ffe259); width: 0%; }
+  #weapon-tag { position: absolute; bottom: 16px; left: 12px; font-size: 13px; }
+  #weapon-tag b { color: #ffd76a; }
+
+  /* ---------- Touch controls ---------- */
+  #touch-ui { position: fixed; inset: 0; z-index: 24; pointer-events: none; display: none; }
+  #joy { position: absolute; bottom: 90px; left: 24px; width: 120px; height: 120px; border-radius: 50%;
+    background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.3); pointer-events: auto; }
+  #joy-knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(255, 215, 106, 0.75); }
+  .tbtn { position: absolute; width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(255,215,106,0.7);
+    background: rgba(10,6,24,0.7); color: #ffd76a; font-size: 20px; font-weight: 800; pointer-events: auto; }
+  #t-atk { right: 24px; bottom: 96px; width: 70px; height: 70px; }
+  #t-jump { right: 108px; bottom: 66px; }
+  #t-q { right: 24px; bottom: 180px; }
+  #t-e { right: 96px; bottom: 150px; }
+  #t-f { right: 170px; bottom: 120px; }
+  #t-v { right: 170px; bottom: 200px; }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 4, 20, 0.72); }
+  .overlay.hidden { display: none; }
+  .card { background: linear-gradient(160deg, #2b1150, #160a2e); border: 2px solid rgba(255, 190, 90, 0.6);
+    border-radius: 20px; padding: 28px 34px; max-width: 640px; width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+    overflow-y: auto; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.7); }
+  .card h1 { font-size: 42px; letter-spacing: 2px; color: #ffd76a; text-shadow: 0 0 24px rgba(255, 150, 50, 0.7); }
+  .card h2 { font-size: 24px; color: #ffd76a; margin-bottom: 10px; }
+  .card p { font-size: 15px; line-height: 1.55; color: #e8d9ff; margin: 10px 0; }
+  .card .controls { font-size: 13.5px; color: #cfe9ff; text-align: left; display: inline-block; margin: 12px auto; line-height: 1.9; }
+  .card .controls b { color: #ffd76a; }
+  .big-btn { pointer-events: auto; cursor: pointer; font-size: 19px; font-weight: 800; color: #2b1150;
+    background: linear-gradient(180deg, #ffe259, #ffa751); border: none; border-radius: 14px;
+    padding: 14px 34px; margin-top: 14px; box-shadow: 0 6px 20px rgba(255, 150, 50, 0.45); }
+  .big-btn:hover { filter: brightness(1.08); }
+  .big-btn:disabled { filter: grayscale(0.8); opacity: 0.6; cursor: wait; }
+  .ghost-btn { pointer-events: auto; cursor: pointer; font-size: 15px; font-weight: 700; color: #ffd76a;
+    background: transparent; border: 1.5px solid rgba(255, 215, 106, 0.7); border-radius: 12px;
+    padding: 10px 22px; margin: 8px 4px 0; }
+  #nick-input { pointer-events: auto; font-size: 20px; font-weight: 700; text-align: center; padding: 12px 16px;
+    border-radius: 12px; border: 2px solid rgba(255, 215, 106, 0.8); background: rgba(0,0,0,0.45); color: #fff;
+    width: min(320px, 80vw); margin-top: 12px; outline: none; }
+  #nick-input::placeholder { color: rgba(255,255,255,0.45); }
+  #load-bar-outer { width: min(420px, 80vw); height: 16px; background: rgba(0,0,0,0.6); border-radius: 8px;
+    border: 1px solid rgba(255,215,106,0.6); margin: 16px auto 6px; overflow: hidden; }
+  #load-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #ffa751, #ffe259); transition: width 0.2s; }
+  #load-text { font-size: 13px; color: #cfe9ff; }
+  #loading-screen { z-index: 40; }
+  #title-screen { z-index: 40; }
+
+  /* ---------- Shop ---------- */
+  #shop-screen .card { max-width: 720px; text-align: left; }
+  #shop-screen h2 { text-align: center; }
+  .shop-sec { font-size: 15px; font-weight: 800; color: #9be7ff; margin: 14px 0 6px; }
+  .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .shop-item { background: rgba(0,0,0,0.4); border: 1px solid rgba(255,215,106,0.45); border-radius: 12px; padding: 12px; }
+  .shop-item .it-name { font-size: 15px; font-weight: 800; color: #ffd76a; }
+  .shop-item .it-desc { font-size: 12.5px; color: #ddd; margin: 4px 0 8px; min-height: 32px; }
+  .shop-item .it-price { font-size: 14px; font-weight: 800; color: #7dff9e; }
+  .buy-btn { pointer-events: auto; cursor: pointer; margin-top: 8px; width: 100%; font-size: 14px; font-weight: 800;
+    color: #2b1150; background: linear-gradient(180deg, #ffe259, #ffa751); border: none; border-radius: 9px; padding: 8px 0; }
+  .buy-btn:disabled { filter: grayscale(0.9); opacity: 0.55; cursor: default; }
+  .shop-item.locked { border-color: rgba(255, 90, 90, 0.55); opacity: 0.85; }
+  .shop-item.locked .it-name { color: #ff9a9a; }
+  .soon-badge { display: inline-block; font-size: 10.5px; font-weight: 800; color: #fff; background: #c0392b;
+    border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
+  #shop-msg { text-align: center; color: #ffb3b3; font-size: 14px; min-height: 20px; margin-top: 10px; }
+  #shop-balance { text-align: center; font-size: 15px; font-weight: 800; color: #ffd76a; }
+  .shop-close-row { text-align: center; }
+
+  #victory-screen .card h1 { color: #7dff9e; text-shadow: 0 0 24px rgba(80, 255, 140, 0.7); }
+  #victory-stats { font-size: 16px; line-height: 2; color: #fff; }
+  #victory-stats b { color: #ffd76a; }
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+
+<!-- ======================= HUD ======================= -->
+<div id="hud">
+  <div id="player-panel" class="panel">
+    <div class="nick" id="hud-nick">Warrior</div>
+    <div class="sub">Skyfall Warrior</div>
+    <div class="bar-outer"><div class="bar-inner" id="hp-fill"></div></div>
+    <div id="hp-text">HP 100 / 100</div>
+    <div id="stats-row">
+      <span>💎 <b id="stat-crystals">0</b>/<span id="stat-crystals-total">15</span></span>
+      <span>🪙 <b id="stat-coins">0</b></span>
+      <span>⚔️ <b id="stat-kills">0</b></span>
+    </div>
+    <div id="island-name">Sunrise Isle</div>
+    <div id="enemies-left"></div>
+  </div>
+
+  <div id="boss-wrap">
+    <div class="boss-name">🐉 FIRE DRAGON — BOSS</div>
+    <div class="bar-outer"><div class="bar-inner" id="boss-fill"></div></div>
+  </div>
+
+  <div id="top-buttons">
+    <button class="hud-btn" id="btn-mute" title="Mute / Unmute (M)">🔊</button>
+    <button class="hud-btn" id="btn-rec" title="Record gameplay (R)">●</button>
+    <button class="hud-btn" id="btn-shop" title="Shop (B)">🛒</button>
+    <button class="hud-btn" id="btn-pause" title="Pause (Esc)">⏸</button>
+  </div>
+  <div id="rec-label">● REC 0:00</div>
+
+  <div id="crosshair"></div>
+  <div id="banner"></div>
+  <div id="banner-sub"></div>
+  <div id="hint"></div>
+
+  <div id="skill-bar">
+    <div id="weapon-tag" class="panel">⚔️ <b id="weapon-name">Traveler's Sword</b></div>
+    <div class="skill"><div class="icon" id="sk-q">🔥<div class="cd"></div></div><div class="key">Q</div><div class="nm">Flame Dash</div></div>
+    <div class="skill"><div class="icon" id="sk-e">🌪️<div class="cd"></div></div><div class="key">E</div><div class="nm">Whirlwind</div></div>
+    <div class="skill"><div class="icon" id="sk-f">💎<div class="cd"></div></div><div class="key">F</div><div class="nm">Crystal Burst</div></div>
+    <div class="skill"><div class="icon" id="sk-v">☄️<div class="cd"></div></div><div class="key">V</div><div class="nm">Skyfall</div></div>
+    <div id="energy-wrap"><div class="lbl">ULTIMATE ENERGY</div><div class="bar-outer"><div class="bar-inner" id="energy-fill"></div></div></div>
+  </div>
+  <div id="watermark">© Adelia1212</div>
+</div>
+
+<!-- ======================= Touch controls ======================= -->
+<div id="touch-ui">
+  <div id="joy"><div id="joy-knob"></div></div>
+  <button class="tbtn" id="t-atk">⚔️</button>
+  <button class="tbtn" id="t-jump">⤒</button>
+  <button class="tbtn" id="t-q">Q</button>
+  <button class="tbtn" id="t-e">E</button>
+  <button class="tbtn" id="t-f">F</button>
+  <button class="tbtn" id="t-v">V</button>
+</div>
+
+<!-- ======================= Loading ======================= -->
+<div class="overlay" id="loading-screen">
+  <div class="card">
+    <h1>SKYFALL WARRIOR</h1>
+    <p>Loading the floating islands…</p>
+    <div id="load-bar-outer"><div id="load-bar"></div></div>
+    <div id="load-text">0%</div>
+    <p style="font-size:12.5px; opacity:0.8">Heroic warrior, monsters and islands are real 3D models.<br>Best played on desktop — serve over HTTP (not file://).</p>
+  </div>
+</div>
+
+<!-- ======================= Title / nickname ======================= -->
+<div class="overlay hidden" id="title-screen">
+  <div class="card">
+    <h1>⚔️ SKYFALL WARRIOR ⚔️</h1>
+    <p style="color:#ffd76a; font-weight:700; font-size:16px; margin:4px 0 0">A Game by Adelia1212</p>
+    <p>A God of War-style adventure across giant floating islands.<br>
+    Find the crystals, open treasure chests, slay humans, demons — and the Fire Dragon.</p>
+    <p style="color:#ffd76a; font-weight:700">What is your warrior name?</p>
+    <input id="nick-input" maxlength="16" placeholder="Type your nickname…" autocomplete="off">
+    <br>
+    <button class="big-btn" id="btn-start">▶ &nbsp;START ADVENTURE</button>
+    <div class="controls">
+      <b>WASD</b> move &nbsp;•&nbsp; <b>Hold Right Click + Move Mouse</b> look around<br>
+      <b>Space</b> jump &nbsp;•&nbsp; <b>Left Click</b> sword attack &nbsp;•&nbsp; <b>Q / E / F</b> skills &nbsp;•&nbsp; <b>V</b> ultimate<br>
+      <b>B</b> shop &nbsp;•&nbsp; <b>M</b> mute &nbsp;•&nbsp; <b>R</b> record gameplay &nbsp;•&nbsp; <b>Esc</b> pause
+    </div>
+    <p style="font-size:12.5px; opacity:0.75">3 islands • 15 crystals • 5 chests • 13 monsters • 1 dragon boss<br>
+    Crystals buy weapons in the shop. The crypto exchange is coming soon.</p>
+    <p style="font-size:12px; opacity:0.65">© 2026 Adelia1212 • Made with Meshy • Tripo • Three.js</p>
+  </div>
+</div>
+
+<!-- ======================= Pause ======================= -->
+<div class="overlay hidden" id="pause-screen">
+  <div class="card">
+    <h2>⏸ PAUSED</h2>
+    <p>Take a breath, warrior.</p>
+    <button class="big-btn" id="btn-resume">▶ RESUME</button><br>
+    <button class="ghost-btn" id="btn-restart">↻ Restart game</button>
+    <button class="ghost-btn" id="btn-mute2">🔊 Mute / Unmute</button>
+  </div>
+</div>
+
+<!-- ======================= Shop ======================= -->
+<div class="overlay hidden" id="shop-screen">
+  <div class="card">
+    <h2>🛒 SKYFALL SHOP</h2>
+    <div id="shop-balance">💎 Crystals: 0 &nbsp;•&nbsp; 🪙 Coins: 0</div>
+    <div class="shop-sec">⚔️ WEAPONS — buy with crystals</div>
+    <div class="shop-grid" id="shop-weapons"></div>
+    <div class="shop-sec">💱 CRYSTAL EXCHANGE — crypto</div>
+    <div class="shop-grid" id="shop-crypto"></div>
+    <div id="shop-msg"></div>
+    <div class="shop-close-row"><button class="big-btn" id="btn-close-shop">CLOSE (B)</button></div>
+  </div>
+</div>
+
+<!-- ======================= Victory ======================= -->
+<div class="overlay hidden" id="victory-screen">
+  <div class="card">
+    <h1>👑 VICTORY 👑</h1>
+    <p>The Fire Dragon is slain and every crystal shines again.<br><b id="victory-nick">Warrior</b>, you are the <b style="color:#ffd76a">Ruler of the Sky Islands!</b></p>
+    <div id="victory-stats"></div>
+    <button class="big-btn" id="btn-play-again">↻ PLAY AGAIN</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './GLTFLoader.js';
+
+/* ================================================================
+   CFG — game balance. Pure data (numbers/strings/arrays only) so the
+   headless test can extract and validate it.
+   ================================================================ */
+const CFG = {
+  title: "SKYFALL WARRIOR",
+  islands: [
+    { name: "Sunrise Isle", pos: [0, 0, 0], scale: 80, crystals: 4, chests: 1,
+      monsters: [ { type: "human", count: 3 } ] },
+    { name: "Ember Isle", pos: [150, 16, -70], scale: 90, crystals: 5, chests: 2,
+      monsters: [ { type: "human", count: 3 }, { type: "demon", count: 2 } ] },
+    { name: "Crown Isle", pos: [-140, 30, -180], scale: 100, crystals: 6, chests: 2,
+      monsters: [ { type: "human", count: 2 }, { type: "demon", count: 2 }, { type: "dragon", count: 1 } ] }
+  ],
+  islandTopY: 0.70,
+  islandWalkR: 0.21,
+  crystal: { scale: 1.2 },   // real Crystal Shard GLB (model is 1.00 m tall, base at y=0) — collectible size
+  player: { speed: 7, jumpVel: 9.5, gravity: 24, hp: 100, baseAttack: 12, attackRange: 3.4, attackArc: 1.2, attackCooldown: 0.38, scale: 2.2 },
+  monsters: {
+    human:  { hp: 40,  speed: 3.2, damage: 6,  range: 1.9, attackCooldown: 1.2, coins: 5,  scale: 2.0, aggro: 22 },
+    demon:  { hp: 90,  speed: 2.6, damage: 10, range: 2.1, attackCooldown: 1.4, coins: 10, scale: 2.6, aggro: 24 },
+    dragon: { hp: 600, speed: 2.2, damage: 18, range: 3.2, attackCooldown: 1.6, coins: 50, scale: 6.0, aggro: 30, boss: true }
+  },
+  skills: {
+    q: { name: "Flame Dash",    key: "Q", cooldown: 4,  damage: 25,  range: 7 },
+    e: { name: "Whirlwind",     key: "E", cooldown: 8,  damage: 20,  range: 4.5 },
+    f: { name: "Crystal Burst", key: "F", cooldown: 10, damage: 30,  range: 26 },
+    v: { name: "Skyfall",       key: "V", cooldown: 30, damage: 120, range: 12, energyCost: 100 }
+  },
+  energy: { perHit: 6, perSkillHit: 10, perKill: 15, max: 100 },
+  weapons: [
+    { id: "traveler", name: "Traveler's Sword", price: 0, attackMul: 1.0,  speedMul: 1.0, color: 13421823, desc: "The blade you start with. Balanced and true." },
+    { id: "ember",    name: "Ember Blade",      price: 3, attackMul: 1.5,  speedMul: 1.0, color: 16744448, desc: "+50% attack damage. Burns with ember light." },
+    { id: "storm",    name: "Storm Sword",      price: 5, attackMul: 1.25, speedMul: 1.3, color: 3525119,  desc: "+25% attack, +30% move speed. Crackles with storm." },
+    { id: "titan",    name: "Titan Axe",        price: 8, attackMul: 2.0,  speedMul: 0.9, color: 16766910, desc: "+100% attack damage, -10% move speed. Heavy and brutal." }
+  ],
+  crypto: [
+    { symbol: "ETH",    name: "Ethereum", rate: "50 crystals = 0.001 ETH" },
+    { symbol: "USDT",   name: "Tether",   rate: "10 crystals = 1 USDT" },
+    { symbol: "SOLANA", name: "Solana",   rate: "25 crystals = 0.05 SOL" }
+  ],
+  chestReward: { crystals: 2, coins: 10 },
+  recorder: { maxSeconds: 65 },
+  modelForward: { warrior: 0, human: 0, demon: 0, dragon: 0 }
+};
+
+/* ================================================================
+   DOM refs
+   ================================================================ */
+const $ = (id) => document.getElementById(id);
+const el = {
+  hud: $('hud'), loading: $('loading-screen'), title: $('title-screen'), pause: $('pause-screen'),
+  shop: $('shop-screen'), victory: $('victory-screen'),
+  loadBar: $('load-bar'), loadText: $('load-text'),
+  nickInput: $('nick-input'), btnStart: $('btn-start'),
+  hudNick: $('hud-nick'), hpFill: $('hp-fill'), hpText: $('hp-text'),
+  statCrystals: $('stat-crystals'), statCrystalsTotal: $('stat-crystals-total'),
+  statCoins: $('stat-coins'), statKills: $('stat-kills'),
+  islandName: $('island-name'), enemiesLeft: $('enemies-left'),
+  bossWrap: $('boss-wrap'), bossFill: $('boss-fill'),
+  banner: $('banner'), bannerSub: $('banner-sub'), hint: $('hint'),
+  btnMute: $('btn-mute'), btnRec: $('btn-rec'), btnShop: $('btn-shop'), btnPause: $('btn-pause'),
+  recLabel: $('rec-label'), btnResume: $('btn-resume'), btnRestart: $('btn-restart'), btnMute2: $('btn-mute2'),
+  btnCloseShop: $('btn-close-shop'), shopWeapons: $('shop-weapons'), shopCrypto: $('shop-crypto'),
+  shopMsg: $('shop-msg'), shopBalance: $('shop-balance'), weaponName: $('weapon-name'),
+  energyFill: $('energy-fill'), victoryNick: $('victory-nick'), victoryStats: $('victory-stats'),
+  btnPlayAgain: $('btn-play-again'), touchUi: $('touch-ui'),
+  skQ: $('sk-q'), skE: $('sk-e'), skF: $('sk-f'), skV: $('sk-v'),
+};
+el.statCrystalsTotal.textContent = CFG.islands.reduce((s, i) => s + i.crystals, 0);
+
+/* ================================================================
+   AUDIO — WebAudio, all synthesized. Real looping MELODY (triangle
+   wave, C major pentatonic) + soft bass. No constant low pad.
+   ================================================================ */
+const AudioSys = {
+  ctx: null, master: null, musicGain: null, muted: false, musicTimer: null, step: 0,
+  init() {
+    if (this.ctx) return;
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.55;
+      this.master.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.16;
+      this.musicGain.connect(this.master);
+    } catch (e) { console.warn('Audio unavailable', e); }
+  },
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : 0.55;
+    el.btnMute.textContent = m ? '🔇' : '🔊';
+    el.btnMute2.textContent = m ? '🔇 Mute / Unmute' : '🔊 Mute / Unmute';
+  },
+  tone(freq, dur, type, vol, when = 0, slideTo = null) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + when;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  },
+  noise(dur, vol, freq = 1200, when = 0) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + when;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t0);
+  },
+  sfx(name) {
+    if (!this.ctx) return;
+    switch (name) {
+      case 'slash': this.noise(0.14, 0.5, 2600); this.tone(340, 0.12, 'square', 0.10, 0, 140); break;
+      case 'hit': this.tone(190, 0.1, 'square', 0.16, 0, 90); break;
+      case 'hurt': this.tone(220, 0.25, 'triangle', 0.22, 0, 130); break;
+      case 'pickup': this.tone(880, 0.12, 'sine', 0.22); this.tone(1318, 0.18, 'sine', 0.22, 0.09); break;
+      case 'chest': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.2, i * 0.07)); break;
+      case 'coin': this.tone(988, 0.09, 'sine', 0.18); this.tone(1319, 0.14, 'sine', 0.18, 0.07); break;
+      case 'dash': this.noise(0.3, 0.45, 900); this.tone(500, 0.25, 'sawtooth', 0.08, 0, 180); break;
+      case 'whirl': this.noise(0.35, 0.4, 1800); this.tone(700, 0.3, 'triangle', 0.12, 0, 240); break;
+      case 'burst': this.tone(660, 0.2, 'sine', 0.2, 0, 990); this.noise(0.25, 0.35, 1400, 0.12); break;
+      case 'ulti': this.noise(0.7, 0.6, 500); this.tone(90, 0.8, 'sine', 0.5, 0, 40); [1046, 784, 659, 523].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.16, 0.5 + i * 0.08)); break;
+      case 'die': this.tone(320, 0.4, 'sawtooth', 0.14, 0, 60); break;
+      case 'portal': [392, 523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.14, i * 0.06)); break;
+      case 'gate': this.tone(523, 0.3, 'triangle', 0.2); this.tone(784, 0.4, 'triangle', 0.2, 0.15); break;
+      case 'buy': this.tone(784, 0.12, 'sine', 0.2); this.tone(1046, 0.2, 'sine', 0.2, 0.1); break;
+      case 'deny': this.tone(160, 0.2, 'square', 0.14); break;
+      case 'jump': this.tone(300, 0.14, 'sine', 0.12, 0, 520); break;
+      case 'win': [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.2, i * 0.12)); break;
+    }
+  },
+  startMusic() {
+    if (!this.ctx || this.musicTimer) return;
+    // Cheerful 16-step loop, C major pentatonic, 112 BPM. Melody + soft bass.
+    const mel = [523.25, 0, 659.25, 783.99, 0, 659.25, 587.33, 0, 523.25, 0, 587.33, 659.25, 783.99, 0, 1046.5, 0];
+    const bass = [130.81, 0, 0, 0, 110.0, 0, 0, 0, 87.31, 0, 0, 0, 98.0, 0, 0, 0];
+    const stepDur = 60 / 112 / 2;
+    this.musicTimer = setInterval(() => {
+      if (this.muted || !this.ctx) return;
+      const i = this.step % 16;
+      const m = mel[i], b = bass[i];
+      if (m) this._musicNote(m, stepDur * 0.95, 'triangle', 0.5);
+      if (b) this._musicNote(b, stepDur * 1.8, 'sine', 0.5);
+      this.step++;
+    }, stepDur * 1000);
+  },
+  _musicNote(freq, dur, type, vol) {
+    const t0 = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.musicGain);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+};
+
+/* ================================================================
+   THREE setup
+   ================================================================ */
+const container = $('game-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xff9e64, 120, 420);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1200);
+camera.position.set(0, 64, 12);
+
+// Warm sunset lighting
+const hemi = new THREE.HemisphereLight(0xffe0b3, 0x5a3a6e, 1.05);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffd9a0, 2.0);
+sun.position.set(60, 120, 40);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9db8ff, 0.5);
+fill.position.set(-50, 40, -60);
+scene.add(fill);
+
+// Sunset sky dome (canvas gradient, backside sphere)
+function makeSkyTexture() {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#2b1055');
+  grad.addColorStop(0.35, '#7b2f8b');
+  grad.addColorStop(0.55, '#e85d75');
+  grad.addColorStop(0.72, '#ff9e64');
+  grad.addColorStop(0.85, '#ffd76a');
+  grad.addColorStop(1.0, '#ffe9b0');
+  g.fillStyle = grad; g.fillRect(0, 0, 16, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(600, 24, 16),
+  new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false })
+);
+scene.add(skyDome);
+
+// Glowing sun disc
+function makeGlowTexture(inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, inner); grad.addColorStop(0.4, outer); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const glowTex = makeGlowTexture('rgba(255,240,200,1)', 'rgba(255,170,60,0.55)');
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, fog: false, depthWrite: false }));
+sunSprite.scale.set(180, 180, 1);
+sunSprite.position.set(180, 150, -420);
+scene.add(sunSprite);
+
+// Drifting clouds (soft white blobs)
+const clouds = [];
+{
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xfff2e0, transparent: true, opacity: 0.75, fog: false });
+  for (let i = 0; i < 14; i++) {
+    const grp = new THREE.Group();
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let j = 0; j < n; j++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(6 + Math.random() * 7, 8, 6), cloudMat);
+      s.position.set(j * 8 - n * 4, Math.random() * 2, Math.random() * 4);
+      s.scale.y = 0.45;
+      grp.add(s);
+    }
+    grp.position.set((Math.random() - 0.5) * 500, 40 + Math.random() * 90, -120 - Math.random() * 260);
+    grp.userData.speed = 0.6 + Math.random() * 0.9;
+    clouds.push(grp); scene.add(grp);
+  }
+}
+
+// Distant mini islands for depth (procedural cones + grass caps)
+{
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4f, roughness: 1 });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x58b368, roughness: 1 });
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group();
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(10 + Math.random() * 8, 22 + Math.random() * 14, 7), rockMat);
+    cone.rotation.x = Math.PI;
+    cone.position.y = -11;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(10 + Math.random() * 8, 8, 3, 8), grassMat);
+    cap.position.y = 1;
+    g.add(cone); g.add(cap);
+    const ang = (i / 9) * Math.PI * 2 + Math.random() * 0.5;
+    const r = 260 + Math.random() * 120;
+    g.position.set(Math.cos(ang) * r, -20 + Math.random() * 60, Math.sin(ang) * r - 80);
+    scene.add(g);
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ================================================================
+   MODEL LOADING — GLTFLoader, one load per file, clone() for reuse.
+   Any failure falls back to a procedural placeholder (game still runs).
+   ================================================================ */
+const ASSET_URLS = {
+  warrior: 'assets/warrior.glb',
+  human: 'assets/human.glb',
+  demon: 'assets/demon.glb',
+  dragon: 'assets/dragon.glb',
+  island: 'assets/island.glb',
+  crystal: 'assets/crystal.glb',
+};
+const models = {};           // key -> THREE.Group (game-scale-ready template)
+const modelLoaded = {};      // key -> true if real GLB, false if placeholder
+
+function makePlaceholder(key) {
+  const g = new THREE.Group();
+  const colors = { warrior: 0xffc14d, human: 0x8a8f98, demon: 0xc0392b, dragon: 0x7b1e1e, island: 0x8a6a4f, crystal: 0xffa54d };
+  if (key === 'crystal') {
+    // Fallback crystal: the old procedural glowing octahedron, sized to match
+    // the real GLB (1.2 m tall, base at y=0). Only used if crystal.glb fails.
+    const g2 = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.375, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffa54d, emissive: 0xff7a1a, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 }));
+    core.scale.y = 1.6;
+    core.position.y = 0.6;
+    g2.add(core);
+    g2.userData.placeholderHeight = 1.2;
+    return g2;
+  }
+  if (key === 'island') {
+    const rock = new THREE.Mesh(new THREE.ConeGeometry(11, 30, 7),
+      new THREE.MeshStandardMaterial({ color: colors.island, roughness: 1 }));
+    rock.rotation.x = Math.PI; rock.position.y = 15;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 3, 8),
+      new THREE.MeshStandardMaterial({ color: 0x58b368, roughness: 1 }));
+    cap.position.y = 31;
+    g.add(rock); g.add(cap);
+    g.userData.placeholderHeight = 32;
+    return g;
+  }
+  const h = key === 'dragon' ? 3.4 : 2.1;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, h - 1.1, 4, 10),
+    new THREE.MeshStandardMaterial({ color: colors[key] || 0x999999, roughness: 0.7 }));
+  body.position.y = h / 2;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10),
+    new THREE.MeshStandardMaterial({ color: colors[key] || 0x999999, roughness: 0.7 }));
+  head.position.y = h + 0.35;
+  g.add(body); g.add(head);
+  g.userData.placeholderHeight = h + 0.8;
+  return g;
+}
+
+const loadManager = new THREE.LoadingManager();
+const gltfLoader = new GLTFLoader(loadManager);
+let loadItemsTotal = Object.keys(ASSET_URLS).length;
+let loadItemsDone = 0;
+function setLoadProgress(pct, text) {
+  el.loadBar.style.width = Math.round(pct * 100) + '%';
+  el.loadText.textContent = text || (Math.round(pct * 100) + '%');
+}
+loadManager.onProgress = (url, loaded, total) => {
+  setLoadProgress(loaded / total, `Loading models… ${loaded}/${total}`);
+};
+loadManager.onLoad = () => {
+  // All models attempted (real GLB or placeholder fallback) — build the world.
+  buildWorld();
+  buildPlayer();
+  buildMonsters();
+  updateHUD();
+  camera.position.set(player.pos.x + 6, player.pos.y + 4, player.pos.z + 10);
+  camera.lookAt(player.pos.x, player.pos.y + 2, player.pos.z);
+  setLoadProgress(1, 'Ready!');
+  setTimeout(() => { el.loading.classList.add('hidden'); el.title.classList.remove('hidden'); el.nickInput.focus(); }, 350);
+};
+loadManager.onError = (url) => console.warn('Load error:', url);
+
+function loadAllModels() {
+  for (const [key, url] of Object.entries(ASSET_URLS)) {
+    gltfLoader.load(url,
+      (gltf) => {
+        const grp = new THREE.Group();
+        grp.add(gltf.scene);
+        // Normalize: Tripo models stand on y=0, ~1 unit tall. Scale to game size here.
+        const s = key === 'warrior' ? CFG.player.scale
+          : key === 'island' ? 1
+          : key === 'crystal' ? CFG.crystal.scale
+          : CFG.monsters[key].scale;
+        grp.scale.setScalar(s);
+        grp.userData.realGLB = true;
+        if (key === 'crystal') {
+          // The Tripo shard material has NO emissive — it would look dark in
+          // shadow. Make it self-lit from its own texture so the collectible
+          // stays clearly visible (shared material: one change covers all
+          // 15 clones). No per-crystal PointLight — too costly.
+          grp.traverse((o) => {
+            if (!o.isMesh) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (m && 'emissive' in m) {
+                if (m.map) m.emissiveMap = m.map;
+                m.emissive.set(0xffffff);
+                m.emissiveIntensity = 0.5;
+              }
+            }
+          });
+        }
+        models[key] = grp;
+        modelLoaded[key] = true;
+        loadItemsDone++;
+      },
+      undefined,
+      (err) => {
+        console.warn('GLB failed, using placeholder:', key, err);
+        models[key] = makePlaceholder(key);
+        modelLoaded[key] = false;
+        loadItemsDone++;
+      });
+  }
+}
+
+/* ================================================================
+   WORLD — islands, portals, props, crystals, chests
+   ================================================================ */
+const world = { islands: [], crystals: [], chests: [], monsters: [], projectiles: [], particles: [] };
+const UP = new THREE.Vector3(0, 1, 0);
+
+function randOnDisc(radius, minR = 0) {
+  const a = Math.random() * Math.PI * 2;
+  const r = minR + Math.random() * (radius - minR);
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r, angle: a };
+}
+
+function makeTree() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.2, 7),
+    new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 1 }));
+  trunk.position.y = 1.1;
+  const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.7, 3.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2e8b57, roughness: 1 }));
+  c1.position.y = 3.4;
+  const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3cb371, roughness: 1 }));
+  c2.position.y = 5.0;
+  g.add(trunk, c1, c2);
+  return g;
+}
+function makeFlower() {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5),
+    new THREE.MeshStandardMaterial({ color: 0x2e8b57, roughness: 1 }));
+  stem.position.y = 0.35;
+  const colors = [0xff6b9d, 0xffd23e, 0xff8c42, 0xc77dff, 0xffffff];
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6),
+    new THREE.MeshStandardMaterial({ color: colors[Math.floor(Math.random() * colors.length)], roughness: 0.6, emissive: 0x222222 }));
+  head.position.y = 0.8;
+  g.add(stem, head);
+  return g;
+}
+function makeTorch() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.0, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 1 }));
+  pole.position.y = 1.0;
+  const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa030, depthWrite: false }));
+  flame.scale.set(1.6, 2.2, 1);
+  flame.position.y = 2.3;
+  g.add(pole, flame);
+  g.userData.flame = flame;
+  return g;
+}
+function makeMushroom() {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.7, 7),
+    new THREE.MeshStandardMaterial({ color: 0xfff2d9, roughness: 1 }));
+  stem.position.y = 0.35;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xe74c3c, roughness: 0.8 }));
+  cap.position.y = 0.7;
+  g.add(stem, cap);
+  return g;
+}
+function makeRock() {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6 + Math.random() * 0.9, 0),
+    new THREE.MeshStandardMaterial({ color: 0x8d8d9e, roughness: 1 }));
+  rock.position.y = 0.4;
+  rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+  return rock;
+}
+
+function buildPortal(island) {
+  const g = new THREE.Group();
+  const stone = new THREE.MeshStandardMaterial({ color: 0x6b5b8f, roughness: 0.9 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xb06fd8, roughness: 0.6, emissive: 0x30104a });
+  const mkBox = (w, h, d, x, y, z, mat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || stone);
+    m.position.set(x, y, z); g.add(m); return m;
+  };
+  mkBox(0.8, 5.2, 0.8, -2.0, 2.6, 0);
+  mkBox(0.8, 5.2, 0.8, 2.0, 2.6, 0);
+  mkBox(5.0, 0.9, 0.9, 0, 5.4, 0, gold);
+  const capL = new THREE.Mesh(new THREE.OctahedronGeometry(0.55),
+    new THREE.MeshStandardMaterial({ color: 0x9d6bff, emissive: 0x4a1a8a, roughness: 0.4 }));
+  capL.position.set(-2.0, 5.9, 0); g.add(capL);
+  const capR = capL.clone(); capR.position.x = 2.0; g.add(capR);
+  // Portal plane — dark red when locked, gold when open
+  const planeMat = new THREE.MeshBasicMaterial({ color: 0x8a2438, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 4.6), planeMat);
+  plane.position.set(0, 2.4, 0);
+  g.add(plane);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x8a2438, transparent: true, opacity: 0.0, depthWrite: false }));
+  glow.scale.set(7, 7, 1); glow.position.set(0, 2.4, 0.4);
+  g.add(glow);
+  g.userData = { plane, planeMat, glow, capL, capR };
+  return g;
+}
+
+function setPortalOpen(island, open) {
+  island.portalOpen = open;
+  const u = island.portal.userData;
+  if (open) {
+    u.planeMat.color.set(0xffc21c); u.planeMat.opacity = 0.75;
+    u.planeMat.blending = THREE.AdditiveBlending;
+    u.glow.material.color.set(0xffc21c); u.glow.material.opacity = 0.75;
+    u.capL.material.emissive.set(0xffb300); u.capR.material.emissive.set(0xffb300);
+  } else {
+    u.planeMat.color.set(0x8a2438); u.planeMat.opacity = 0.85;
+    u.planeMat.blending = THREE.NormalBlending;
+    u.glow.material.opacity = 0.0;
+    u.capL.material.emissive.set(0x4a1a8a); u.capR.material.emissive.set(0x4a1a8a);
+  }
+}
+
+function makeCrystalMesh() {
+  // Real Crystal Shard GLB (loaded once, cloned per crystal — clone() shares
+  // geometry/material, so 15 crystals cost one load). The GLB stands on y=0,
+  // so the group origin is the shard's base; the glow sits at its center
+  // (0.6 = half of the 1.2 m scaled height). Falls back to the procedural
+  // octahedron only if the GLB failed to load (placeholder template).
+  const g = new THREE.Group();
+  const src = models.crystal;
+  if (src) g.add(src.clone());
+  else {
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.375, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffa54d, emissive: 0xff7a1a, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 }));
+    core.scale.y = 1.6;
+    core.position.y = 0.6;
+    g.add(core);
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff9d2e, transparent: true, opacity: 0.85, depthWrite: false }));
+  glow.scale.set(3.2, 3.2, 1);
+  glow.position.y = 0.6;
+  g.add(glow);
+  return g;
+}
+
+function makeChestMesh() {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85 });
+  const goldM = new THREE.MeshStandardMaterial({ color: 0xffd23e, roughness: 0.35, metalness: 0.6 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.0), wood);
+  base.position.y = 0.45;
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.9, -0.5);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 1.0), wood);
+  lid.position.set(0, 0.25, 0.5);
+  lidPivot.add(lid);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.16, 1.06), goldM);
+  band.position.y = 0.9;
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.12), goldM);
+  lock.position.set(0, 0.85, 0.53);
+  g.add(base, lidPivot, band, lock);
+  g.userData.lidPivot = lidPivot;
+  return g;
+}
+
+function buildIsland(cfg, index) {
+  const island = {
+    cfg, index,
+    center: new THREE.Vector3(cfg.pos[0], cfg.pos[1], cfg.pos[2]),
+    scale: cfg.scale,
+    radius: cfg.scale * CFG.islandWalkR,
+    walkY: cfg.pos[1] + cfg.scale * CFG.islandTopY,
+    crystals: [], chests: [], monsters: [],
+    portal: null, portalOpen: false, portalPos: null,
+    crystalsTotal: cfg.crystals, crystalsGot: 0,
+  };
+  // Island GLB (cloned; first island uses the template directly)
+  const src = models.island;
+  const mesh = index === 0 ? src : src.clone();
+  const holder = new THREE.Group();
+  holder.position.copy(island.center);
+  holder.scale.setScalar(cfg.scale);
+  holder.rotation.y = index * 1.7;
+  holder.add(mesh);
+  scene.add(holder);
+  island.holder = holder;
+
+  // Props
+  const propSpots = [];
+  const addProp = (obj, minR, maxR) => {
+    const p = randOnDisc(island.radius * 0.88, minR);
+    obj.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
+    obj.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(obj);
+    propSpots.push(obj);
+    return obj;
+  };
+  for (let i = 0; i < 5; i++) addProp(makeTree(), 5, island.radius);
+  for (let i = 0; i < 12; i++) addProp(makeFlower(), 3, island.radius);
+  for (let i = 0; i < 3; i++) addProp(makeTorch(), 6, island.radius);
+  for (let i = 0; i < 4; i++) addProp(makeMushroom(), 4, island.radius);
+  for (let i = 0; i < 5; i++) addProp(makeRock(), 5, island.radius);
+  island.torches = propSpots.filter(o => o.userData.flame);
+
+  // Crystals (real GLB shard: group origin is the shard's base, so baseY
+  // puts its center ~1.5 m above the ground — same presence as before)
+  for (let i = 0; i < cfg.crystals; i++) {
+    const p = randOnDisc(island.radius - 3, 4);
+    const m = makeCrystalMesh();
+    const baseY = island.walkY + 0.9;
+    m.position.set(island.center.x + p.x, baseY, island.center.z + p.z);
+    m.userData.baseY = baseY;
+    m.userData.phase = Math.random() * Math.PI * 2;
+    scene.add(m);
+    island.crystals.push({ mesh: m, taken: false });
+  }
+
+  // Chests
+  for (let i = 0; i < cfg.chests; i++) {
+    const p = randOnDisc(island.radius - 4, 6);
+    const m = makeChestMesh();
+    m.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
+    m.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(m);
+    island.chests.push({ mesh: m, opened: false, openT: 0 });
+  }
+
+  // Portal (all but last island)
+  if (index < CFG.islands.length - 1) {
+    const portal = buildPortal(island);
+    const pp = new THREE.Vector3(island.center.x, island.walkY, island.center.z - (island.radius - 2.5));
+    portal.position.copy(pp);
+    scene.add(portal);
+    island.portal = portal;
+    island.portalPos = pp;
+    setPortalOpen(island, false);
+  }
+
+  island.spawn = new THREE.Vector3(island.center.x, island.walkY, island.center.z + 4);
+  world.islands.push(island);
+  return island;
+}
+
+function buildWorld() {
+  CFG.islands.forEach((cfg, i) => buildIsland(cfg, i));
+}
+
+/* ================================================================
+   CHARACTERS — player + monsters (GLB clones; static poses with
+   procedural bob / lunge so they read as alive)
+   ================================================================ */
+const state = {
+  mode: 'loading',            // loading | title | playing | paused | shop | victory
+  nick: 'Warrior',
+  islandIndex: 0,
+  crystals: 0, coins: 0, kills: 0,
+  startTime: 0, playSeconds: 0,
+  shakeT: 0, shakeDur: 0, shakeAmp: 0,
+  camYaw: 0, camPitch: 0.32,
+  dashT: 0, dashDir: null, dashHit: null,
+  spinT: 0, bannerTimer: null, gateMsgT: 0,
+  bossActive: false,
+};
+
+const player = {
+  outer: null, inner: null, light: null,
+  pos: new THREE.Vector3(0, 56, 4),
+  yaw: 0, vy: 0, onGround: true,
+  hp: CFG.player.hp, maxHp: CFG.player.hp,
+  weapon: CFG.weapons[0],
+  energy: 0, invulnT: 0,
+  cd: { q: 0, e: 0, f: 0, v: 0, attack: 0 },
+  walkPhase: 0, moving: false,
+};
+
+function buildPlayer() {
+  const outer = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.rotation.y = CFG.modelForward.warrior;
+  inner.add(models.warrior);
+  outer.add(inner);
+  // Warm light that follows the hero (also shows the equipped weapon color)
+  const light = new THREE.PointLight(0xffd9a0, 30, 14, 1.6);
+  light.position.set(0, 3.2, 0.5);
+  outer.add(light);
+  scene.add(outer);
+  player.outer = outer; player.inner = inner; player.light = light;
+  player.pos.copy(world.islands[0].spawn);
+  outer.position.copy(player.pos);
+}
+
+function makeHpBar(width, y) {
+  const g = new THREE.Group();
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0x1a0000, transparent: true, opacity: 0.85, depthWrite: false }));
+  const fg = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0x54ff7a, transparent: true, opacity: 0.95, depthWrite: false }));
+  fg.position.z = 0.01;
+  g.add(bg, fg);
+  g.position.y = y;
+  g.userData = { bg, fg, width };
+  return g;
+}
+
+function spawnMonster(island, type, index) {
+  const cfg = CFG.monsters[type];
+  const outer = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.rotation.y = CFG.modelForward[type];
+  const src = models[type];
+  inner.add(index === 0 && type === 'dragon' ? src : src.clone());
+  outer.add(inner);
+  // HP bar above head
+  const barH = cfg.scale * 1.15 + 0.9;
+  const hpBar = makeHpBar(type === 'dragon' ? 3.2 : 1.7, barH);
+  outer.add(hpBar);
+  const p = randOnDisc(island.radius - 5, 8);
+  outer.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
+  scene.add(outer);
+  const m = {
+    type, cfg, outer, inner, hpBar, island,
+    hp: cfg.hp, maxHp: cfg.hp, alive: true,
+    yaw: Math.random() * Math.PI * 2, attackT: 0, flashT: 0, walkPhase: Math.random() * 6,
+    wanderT: 0, wanderYaw: Math.random() * Math.PI * 2,
+  };
+  outer.rotation.y = m.yaw;
+  island.monsters.push(m);
+  world.monsters.push(m);
+  return m;
+}
+
+function buildMonsters() {
+  for (const island of world.islands) {
+    let idx = { human: 0, demon: 0, dragon: 0 };
+    for (const spec of island.cfg.monsters) {
+      for (let i = 0; i < spec.count; i++) spawnMonster(island, spec.type, idx[spec.type]++);
+    }
+  }
+}
+
+/* ================================================================
+   INPUT — keyboard / mouse (NO pointer lock) / touch
+   ================================================================ */
+const keys = {};
+let rightDown = false;
+let touchMove = { x: 0, z: 0 };
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  keys[e.code] = true;
+  if (state.mode === 'title' && e.code === 'Enter') startGame();
+  if (state.mode !== 'playing') {
+    if (e.code === 'Escape' && state.mode === 'paused') resumeGame();
+    if (e.code === 'Escape' && state.mode === 'shop') closeShop();
+    return;
+  }
+  if (e.code === 'KeyQ') useSkill('q');
+  if (e.code === 'KeyE') useSkill('e');
+  if (e.code === 'KeyF') useSkill('f');
+  if (e.code === 'KeyV') useSkill('v');
+  if (e.code === 'KeyB') openShop();
+  if (e.code === 'KeyM') AudioSys.setMuted(!AudioSys.muted);
+  if (e.code === 'KeyR') toggleRecord();
+  if (e.code === 'Escape') pauseGame();
+  if (e.code === 'Space') e.preventDefault();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (state.mode !== 'playing') return;
+  if (e.button === 2) { rightDown = true; }
+  if (e.button === 0) normalAttack();
+});
+window.addEventListener('mouseup', (e) => { if (e.button === 2) rightDown = false; });
+window.addEventListener('mousemove', (e) => {
+  if (!rightDown || state.mode !== 'playing') return;
+  state.camYaw -= (e.movementX || 0) * 0.0042;
+  state.camPitch = Math.max(0.06, Math.min(0.95, state.camPitch + (e.movementY || 0) * 0.0032));
+});
+container.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Touch: joystick + buttons
+function bindTouchBtn(id, down, up) {
+  const b = $(id);
+  b.addEventListener('touchstart', (e) => { e.preventDefault(); down(); }, { passive: false });
+  if (up) b.addEventListener('touchend', (e) => { e.preventDefault(); up(); }, { passive: false });
+}
+(function setupTouch() {
+  if (!isTouch) return;
+  const joy = $('joy'), knob = $('joy-knob');
+  let joyId = null;
+  const setKnob = (dx, dz) => {
+    knob.style.left = (35 + dx * 32) + 'px';
+    knob.style.top = (35 + dz * 32) + 'px';
+  };
+  joy.addEventListener('touchstart', (e) => { e.preventDefault(); joyId = e.changedTouches[0].identifier; }, { passive: false });
+  joy.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier !== joyId) continue;
+      const r = joy.getBoundingClientRect();
+      let dx = (t.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      let dz = (t.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const len = Math.hypot(dx, dz);
+      if (len > 1) { dx /= len; dz /= len; }
+      touchMove.x = dx; touchMove.z = dz;
+      setKnob(dx, dz);
+    }
+  }, { passive: false });
+  const endJoy = (e) => {
+    for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; touchMove.x = 0; touchMove.z = 0; setKnob(0, 0); }
+  };
+  joy.addEventListener('touchend', endJoy);
+  joy.addEventListener('touchcancel', endJoy);
+  bindTouchBtn('t-atk', () => normalAttack());
+  bindTouchBtn('t-jump', () => doJump());
+  bindTouchBtn('t-q', () => useSkill('q'));
+  bindTouchBtn('t-e', () => useSkill('e'));
+  bindTouchBtn('t-f', () => useSkill('f'));
+  bindTouchBtn('t-v', () => useSkill('v'));
+})();
+
+/* ================================================================
+   CAMERA + MOVEMENT
+   ================================================================ */
+function currentIsland() { return world.islands[state.islandIndex]; }
+
+function doJump() {
+  if (state.mode !== 'playing' || !player.onGround) return;
+  player.vy = CFG.player.jumpVel;
+  player.onGround = false;
+  AudioSys.sfx('jump');
+}
+
+function updatePlayer(dt) {
+  const island = currentIsland();
+  // Cooldowns
+  for (const k of ['q', 'e', 'f', 'v', 'attack']) player.cd[k] = Math.max(0, player.cd[k] - dt);
+  player.invulnT = Math.max(0, player.invulnT - dt);
+
+  // Movement input (camera-relative)
+  let ix = 0, iz = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) iz -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) iz += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+  ix += touchMove.x; iz += touchMove.z;
+  const len = Math.hypot(ix, iz);
+  if (len > 1) { ix /= len; iz /= len; }
+  if (keys['Space']) doJump();
+
+  const speed = CFG.player.speed * player.weapon.speedMul * (state.dashT > 0 ? 0 : 1);
+  const cy = state.camYaw;
+  const fwd = { x: -Math.sin(cy), z: -Math.cos(cy) };
+  const rgt = { x: Math.cos(cy), z: -Math.sin(cy) };
+  let mx = fwd.x * -iz + rgt.x * ix;
+  let mz = fwd.z * -iz + rgt.z * ix;
+
+  if (state.dashT > 0) {
+    state.dashT -= dt;
+    mx = state.dashDir.x; mz = state.dashDir.z;
+    const ds = 26;
+    player.pos.x += mx * ds * dt; player.pos.z += mz * ds * dt;
+    spawnTrailParticle();
+    // Damage enemies brushed during the dash (once each)
+    for (const m of island.monsters) {
+      if (!m.alive || state.dashHit.has(m)) continue;
+      if (m.outer.position.distanceTo(player.pos) < 2.4) {
+        state.dashHit.add(m);
+        damageMonster(m, CFG.skills.q.damage * player.weapon.attackMul, true);
+      }
+    }
+  } else if (len > 0.05) {
+    player.pos.x += mx * speed * dt;
+    player.pos.z += mz * speed * dt;
+    const targetYaw = Math.atan2(mx, mz);
+    player.yaw = lerpAngle(player.yaw, targetYaw, Math.min(1, dt * 14));
+    player.moving = true;
+    player.walkPhase += dt * 11;
+  } else {
+    player.moving = false;
+  }
+
+  // Gravity / jump
+  if (!player.onGround) {
+    player.vy -= CFG.player.gravity * dt;
+    player.pos.y += player.vy * dt;
+    if (player.pos.y <= island.walkY) { player.pos.y = island.walkY; player.vy = 0; player.onGround = true; }
+  }
+
+  // Stay on the island disc
+  const dx = player.pos.x - island.center.x, dz = player.pos.z - island.center.z;
+  const d = Math.hypot(dx, dz);
+  const maxR = island.radius - 0.6;
+  if (d > maxR) {
+    player.pos.x = island.center.x + dx / d * maxR;
+    player.pos.z = island.center.z + dz / d * maxR;
+  }
+
+  // Spin (whirlwind) visual
+  if (state.spinT > 0) {
+    state.spinT -= dt;
+    player.inner.rotation.y += dt * 22;
+    if (state.spinT <= 0) player.inner.rotation.y = CFG.modelForward.warrior;
+  }
+
+  // Walk bob (static GLB pose reads as alive)
+  const bob = player.moving ? Math.abs(Math.sin(player.walkPhase)) * 0.09 : Math.sin(performance.now() * 0.002) * 0.02;
+  player.inner.position.y = bob;
+  player.inner.rotation.z = player.moving ? Math.sin(player.walkPhase) * 0.05 : 0;
+
+  player.outer.position.copy(player.pos);
+  player.outer.rotation.y = player.yaw;
+
+  // Camera: third person, behind + above, smooth
+  const camDist = 8.2, cp = state.camPitch;
+  const cx = player.pos.x + Math.sin(state.camYaw) * Math.cos(cp) * camDist;
+  const cz = player.pos.z + Math.cos(state.camYaw) * Math.cos(cp) * camDist;
+  const cy2 = player.pos.y + 2.0 + Math.sin(cp) * camDist;
+  camera.position.lerp(new THREE.Vector3(cx, cy2, cz), Math.min(1, dt * 10));
+  camera.lookAt(player.pos.x, player.pos.y + 2.0, player.pos.z);
+  if (state.shakeT > 0) {
+    state.shakeT -= dt;
+    const a = state.shakeAmp * (state.shakeT / state.shakeDur);
+    camera.position.x += (Math.random() - 0.5) * a;
+    camera.position.y += (Math.random() - 0.5) * a;
+  }
+
+  // Portal check (teleport to next island)
+  if (island.portal && island.portalOpen) {
+    const pd = Math.hypot(player.pos.x - island.portalPos.x, player.pos.z - island.portalPos.z);
+    if (pd < 2.6 && Math.abs(player.pos.y - island.portalPos.y) < 4) teleportToIsland(state.islandIndex + 1);
+  } else if (island.portal && !island.portalOpen) {
+    const pd = Math.hypot(player.pos.x - island.portalPos.x, player.pos.z - island.portalPos.z);
+    if (pd < 4.5 && performance.now() - state.gateMsgT > 3000) {
+      state.gateMsgT = performance.now();
+      showHint(`🔒 Gate locked! Collect all crystals on this island first (${island.crystalsGot}/${island.crystalsTotal})`, 2600);
+      AudioSys.sfx('deny');
+    }
+  }
+
+  // Chest walk-over
+  for (const c of island.chests) {
+    if (c.opened) continue;
+    if (c.mesh.position.distanceTo(player.pos) < 2.4) openChest(c);
+  }
+  // Crystal pickup
+  for (const c of island.crystals) {
+    if (c.taken) continue;
+    if (c.mesh.position.distanceTo(player.pos) < 2.0) collectCrystal(island, c);
+  }
+}
+
+function lerpAngle(a, b, t) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+function teleportToIsland(idx) {
+  if (idx >= CFG.islands.length) return;
+  state.islandIndex = idx;
+  const isl = world.islands[idx];
+  player.pos.copy(isl.spawn);
+  player.vy = 0; player.onGround = true;
+  player.outer.position.copy(player.pos);
+  camera.position.set(player.pos.x, player.pos.y + 6, player.pos.z + 10);
+  AudioSys.sfx('portal');
+  showBanner(isl.cfg.name, 'New island — find the crystals!');
+  updateHUD();
+}
+
+/* ================================================================
+   PARTICLES (sprite pool, additive glow)
+   ================================================================ */
+const particlePool = [];
+function spawnParticles(pos, color, count, speed, life, size) {
+  for (let i = 0; i < count; i++) {
+    if (particlePool.length > 140) return;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, depthWrite: false }));
+    s.scale.set(size, size, 1);
+    s.position.copy(pos);
+    const a = Math.random() * Math.PI * 2, up = (Math.random() - 0.3) * speed;
+    const vel = new THREE.Vector3(Math.cos(a) * speed * (0.4 + Math.random() * 0.6), up, Math.sin(a) * speed * (0.4 + Math.random() * 0.6));
+    scene.add(s);
+    particlePool.push({ s, vel, life: life * (0.6 + Math.random() * 0.7), maxLife: life });
+  }
+}
+function spawnTrailParticle() {
+  const p = player.pos.clone(); p.y += 1.2;
+  spawnParticles(p, 0xff7a1a, 1, 1.2, 0.35, 1.4);
+}
+function updateParticles(dt) {
+  for (let i = particlePool.length - 1; i >= 0; i--) {
+    const p = particlePool[i];
+    p.life -= dt;
+    if (p.life <= 0) { scene.remove(p.s); p.s.material.dispose(); particlePool.splice(i, 1); continue; }
+    p.s.position.addScaledVector(p.vel, dt);
+    p.vel.y -= 3 * dt;
+    const k = p.life / p.maxLife;
+    p.s.material.opacity = k;
+    const sc = p.s.scale.x * (1 - dt * 0.5);
+    p.s.scale.set(Math.max(0.1, sc), Math.max(0.1, sc), 1);
+  }
+}
+
+// Slash arc visual (reused mesh)
+const slashArc = new THREE.Mesh(
+  new THREE.RingGeometry(1.1, 2.6, 24, 1, -0.9, 1.8),
+  new THREE.MeshBasicMaterial({ color: 0xffe259, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+);
+slashArc.rotation.x = -Math.PI / 2;
+slashArc.visible = false;
+scene.add(slashArc);
+let slashT = 0;
+function showSlash(color) {
+  slashArc.material.color.set(color);
+  slashArc.position.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
+  slashArc.rotation.z = -player.yaw + Math.PI / 2;
+  slashArc.visible = true;
+  slashT = 0.18;
+}
+// Fire cone for Flame Dash (reused mesh)
+const fireCone = new THREE.Mesh(
+  new THREE.ConeGeometry(1.5, 6.5, 12, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+);
+fireCone.rotation.x = Math.PI / 2;
+fireCone.visible = false;
+scene.add(fireCone);
+let fireConeT = 0;
+// Sky beam for the ultimate (reused mesh)
+const skyBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(2.2, 3.4, 60, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+);
+skyBeam.visible = false;
+scene.add(skyBeam);
+let skyBeamT = 0;
+// Shockwave ring (reused mesh)
+const shockRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.9, 1.15, 40),
+  new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+);
+shockRing.rotation.x = -Math.PI / 2;
+shockRing.visible = false;
+scene.add(shockRing);
+let shockT = 0;
+
+/* ================================================================
+   COMBAT
+   ================================================================ */
+function nearestEnemy(maxDist) {
+  const island = currentIsland();
+  let best = null, bestD = maxDist;
+  for (const m of island.monsters) {
+    if (!m.alive) continue;
+    const d = m.outer.position.distanceTo(player.pos);
+    if (d < bestD) { best = m; bestD = d; }
+  }
+  return best;
+}
+function faceNearestEnemy(maxDist) {
+  const m = nearestEnemy(maxDist);
+  if (!m) return false;
+  player.yaw = Math.atan2(m.outer.position.x - player.pos.x, m.outer.position.z - player.pos.z);
+  return true;
+}
+function enemiesInCone(origin, dirYaw, range, halfAngle) {
+  const out = [];
+  for (const m of currentIsland().monsters) {
+    if (!m.alive) continue;
+    const dx = m.outer.position.x - origin.x, dz = m.outer.position.z - origin.z;
+    const d = Math.hypot(dx, dz);
+    if (d > range) continue;
+    let ang = Math.atan2(dx, dz) - dirYaw;
+    while (ang > Math.PI) ang -= Math.PI * 2;
+    while (ang < -Math.PI) ang += Math.PI * 2;
+    if (Math.abs(ang) <= halfAngle) out.push({ m, d });
+  }
+  return out;
+}
+function addEnergy(n) {
+  player.energy = Math.min(CFG.energy.max, player.energy + n);
+}
+function damageMonster(m, dmg, isSkill) {
+  if (!m.alive) return;
+  m.hp -= dmg;
+  m.flashT = 0.18;
+  // Hit feedback: scale pulse (per-instance transform — NEVER touch shared
+  // materials, clones share them and would all flash at once).
+  m.inner.scale.setScalar(1.12);
+  setTimeout(() => { m.inner.scale.setScalar(1); }, 140);
+  // HP bar
+  const frac = Math.max(0, m.hp / m.maxHp);
+  m.hpBar.userData.fg.scale.x = frac;
+  m.hpBar.userData.fg.position.x = -(1 - frac) * m.hpBar.userData.width / 2;
+  m.hpBar.userData.fg.material.color.set(frac > 0.5 ? 0x54ff7a : frac > 0.25 ? 0xffc21c : 0xff3b3b);
+  spawnParticles(m.outer.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xffd76a, 4, 2.5, 0.4, 0.9);
+  if (isSkill) addEnergy(CFG.energy.perSkillHit); else addEnergy(CFG.energy.perHit);
+  if (m.hp <= 0) killMonster(m);
+}
+function killMonster(m) {
+  m.alive = false;
+  state.kills++;
+  state.coins += m.cfg.coins;
+  addEnergy(CFG.energy.perKill);
+  AudioSys.sfx('die');
+  spawnParticles(m.outer.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+    m.type === 'demon' ? 0xff3b3b : m.type === 'dragon' ? 0xff9d00 : 0x9be7ff, 18, 4, 0.8, 1.6);
+  // Fall over + sink, then remove
+  m.outer.rotation.x = -Math.PI / 2 * 0.9;
+  m.outer.position.y -= 0.3;
+  setTimeout(() => { scene.remove(m.outer); }, 1200);
+  if (m.type === 'dragon') {
+    el.bossWrap.style.display = 'none';
+    state.bossActive = false;
+    showBanner('🐉 DRAGON SLAIN!', 'The Crown Isle is yours…');
+    AudioSys.sfx('win');
+    checkWin();
+  }
+  updateHUD();
+}
+
+function normalAttack() {
+  if (state.mode !== 'playing' || player.cd.attack > 0) return;
+  player.cd.attack = CFG.player.attackCooldown;
+  faceNearestEnemy(8);
+  showSlash(player.weapon.color);
+  AudioSys.sfx('slash');
+  const dmg = CFG.player.baseAttack * player.weapon.attackMul;
+  const hits = enemiesInCone(player.pos, player.yaw, CFG.player.attackRange, CFG.player.attackArc);
+  for (const { m } of hits) { damageMonster(m, dmg, false); AudioSys.sfx('hit'); }
+}
+
+function useSkill(key) {
+  if (state.mode !== 'playing') return;
+  const sk = CFG.skills[key];
+  if (player.cd[key] > 0) return;
+  if (key === 'v' && player.energy < CFG.skills.v.energyCost) {
+    showHint('⚡ Ultimate needs full energy! Deal damage to charge it.', 2200);
+    AudioSys.sfx('deny');
+    return;
+  }
+  player.cd[key] = sk.cooldown;
+  faceNearestEnemy(10);
+  if (key === 'q') {
+    // Flame Dash
+    state.dashT = 0.28;
+    state.dashDir = { x: Math.sin(player.yaw), z: Math.cos(player.yaw) };
+    state.dashHit = new Set();
+    fireCone.position.set(player.pos.x, player.pos.y + 1.3, player.pos.z);
+    fireCone.rotation.z = -player.yaw;
+    fireCone.visible = true; fireCone.material.opacity = 0.85; fireConeT = 0.3;
+    AudioSys.sfx('dash');
+  } else if (key === 'e') {
+    // Whirlwind
+    state.spinT = 0.45;
+    showSlash(0x7dff9e);
+    AudioSys.sfx('whirl');
+    const dmg = sk.damage * player.weapon.attackMul;
+    for (const m of currentIsland().monsters) {
+      if (!m.alive) continue;
+      if (m.outer.position.distanceTo(player.pos) <= sk.range) damageMonster(m, dmg, true);
+    }
+    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x7dff9e, 14, 4, 0.5, 1.3);
+  } else if (key === 'f') {
+    // Crystal Burst projectile
+    const dir = new THREE.Vector3(Math.sin(player.yaw), 0.12, Math.cos(player.yaw)).normalize();
+    const mesh = makeCrystalMesh();
+    mesh.scale.setScalar(0.9);
+    mesh.position.copy(player.pos).add(new THREE.Vector3(0, 1.6, 0));
+    scene.add(mesh);
+    world.projectiles.push({ mesh, vel: dir.multiplyScalar(24), life: 1.3, dmg: sk.damage * player.weapon.attackMul });
+    AudioSys.sfx('burst');
+  } else if (key === 'v') {
+    // Skyfall ultimate
+    player.energy = 0;
+    const dmg = sk.damage * player.weapon.attackMul;
+    for (const m of currentIsland().monsters) {
+      if (!m.alive) continue;
+      if (m.outer.position.distanceTo(player.pos) <= sk.range) damageMonster(m, dmg, true);
+    }
+    skyBeam.position.set(player.pos.x, player.pos.y + 30, player.pos.z);
+    skyBeam.visible = true; skyBeam.material.opacity = 0.85; skyBeamT = 0.6;
+    shockRing.position.set(player.pos.x, player.pos.y + 0.25, player.pos.z);
+    shockRing.visible = true; shockRing.material.opacity = 0.9; shockT = 0.7;
+    state.shakeT = 0.6; state.shakeDur = 0.6; state.shakeAmp = 0.55;
+    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd76a, 30, 7, 0.9, 2.0);
+    AudioSys.sfx('ulti');
+    showBanner('☄️ SKYFALL!', '');
+  }
+}
+
+function updateProjectiles(dt) {
+  for (let i = world.projectiles.length - 1; i >= 0; i--) {
+    const p = world.projectiles[i];
+    p.life -= dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.rotation.y += dt * 9;
+    p.mesh.rotation.x += dt * 5;
+    let boom = p.life <= 0;
+    if (!boom) {
+      for (const m of currentIsland().monsters) {
+        if (!m.alive) continue;
+        const mp = m.outer.position.clone(); mp.y += 1.2;
+        if (p.mesh.position.distanceTo(mp) < 1.8) { boom = true; break; }
+      }
+    }
+    if (boom) {
+      const pos = p.mesh.position.clone();
+      spawnParticles(pos, 0xff8c1a, 16, 5, 0.6, 1.6);
+      AudioSys.sfx('burst');
+      for (const m of currentIsland().monsters) {
+        if (!m.alive) continue;
+        if (m.outer.position.distanceTo(pos) < 4.2) damageMonster(m, p.dmg, true);
+      }
+      scene.remove(p.mesh);
+      world.projectiles.splice(i, 1);
+    }
+  }
+}
+
+/* ================================================================
+   MONSTER AI
+   ================================================================ */
+function hurtPlayer(dmg) {
+  if (player.invulnT > 0 || state.mode !== 'playing') return;
+  player.hp = Math.max(0, player.hp - dmg);
+  player.invulnT = 0.6;
+  AudioSys.sfx('hurt');
+  el.hpFill.style.background = 'linear-gradient(90deg,#ff1e1e,#ff6a5c)';
+  setTimeout(() => { el.hpFill.style.background = ''; }, 200);
+  updateHUD();
+  if (player.hp <= 0) onPlayerDown();
+}
+
+function onPlayerDown() {
+  const isl = currentIsland();
+  showBanner('💀 YOU WERE DEFEATED!', 'Respawning at ' + isl.cfg.name + '…');
+  AudioSys.sfx('die');
+  setTimeout(() => {
+    player.hp = player.maxHp;
+    player.pos.copy(isl.spawn);
+    player.vy = 0; player.onGround = true;
+    player.outer.position.copy(player.pos);
+    camera.position.set(player.pos.x, player.pos.y + 6, player.pos.z + 10);
+    updateHUD();
+  }, 1200);
+}
+
+function updateMonsters(dt) {
+  const isl = currentIsland();
+  for (const m of world.monsters) {
+    if (!m.alive) continue;
+    // Only the current island's monsters are active
+    if (m.island !== isl) continue;
+    const mp = m.outer.position;
+    const d = mp.distanceTo(player.pos);
+    const dx = player.pos.x - mp.x, dz = player.pos.z - mp.z;
+    m.attackT -= dt;
+    m.flashT = Math.max(0, m.flashT - dt);
+    // Boss bar
+    if (m.type === 'dragon' && d < m.cfg.aggro) {
+      state.bossActive = true;
+      el.bossWrap.style.display = 'block';
+      el.bossFill.style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
+    }
+    if (d < m.cfg.aggro && state.mode === 'playing' && player.hp > 0) {
+      // Chase, stop at attack range
+      if (d > m.cfg.range) {
+        const sp = m.cfg.speed;
+        mp.x += dx / d * sp * dt;
+        mp.z += dz / d * sp * dt;
+        m.walkPhase += dt * 9;
+        m.yaw = lerpAngle(m.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8));
+      } else if (m.attackT <= 0) {
+        m.attackT = m.cfg.attackCooldown;
+        m.yaw = Math.atan2(dx, dz);
+        // Lunge visual
+        m.inner.position.z = 0.35;
+        setTimeout(() => { m.inner.position.z = 0; }, 180);
+        hurtPlayer(m.cfg.damage);
+      }
+    } else {
+      // Wander slowly
+      m.wanderT -= dt;
+      if (m.wanderT <= 0) { m.wanderT = 2 + Math.random() * 3; m.wanderYaw = Math.random() * Math.PI * 2; }
+      mp.x += Math.sin(m.wanderYaw) * m.cfg.speed * 0.35 * dt;
+      mp.z += Math.cos(m.wanderYaw) * m.cfg.speed * 0.35 * dt;
+      m.yaw = lerpAngle(m.yaw, m.wanderYaw, Math.min(1, dt * 3));
+      m.walkPhase += dt * 3;
+    }
+    // Stay on own island disc
+    const ix = mp.x - m.island.center.x, iz = mp.z - m.island.center.z;
+    const id = Math.hypot(ix, iz);
+    const maxR = m.island.radius - 1;
+    if (id > maxR) { mp.x = m.island.center.x + ix / id * maxR; mp.z = m.island.center.z + iz / id * maxR; }
+    mp.y = m.island.walkY;
+    // Separation (never pile onto the player / each other)
+    for (const o of isl.monsters) {
+      if (o === m || !o.alive) continue;
+      const ox = mp.x - o.outer.position.x, oz = mp.z - o.outer.position.z;
+      const od = Math.hypot(ox, oz);
+      if (od > 0.01 && od < 1.7) {
+        mp.x += ox / od * (1.7 - od) * 0.5;
+        mp.z += oz / od * (1.7 - od) * 0.5;
+      }
+    }
+    // Walk bob
+    m.inner.position.y = Math.abs(Math.sin(m.walkPhase)) * 0.12;
+    m.outer.rotation.y = m.yaw;
+    // HP bar faces camera
+    m.hpBar.quaternion.copy(camera.quaternion);
+  }
+  if (state.bossActive) {
+    const boss = isl.monsters.find(m => m.type === 'dragon' && m.alive);
+    if (!boss) { el.bossWrap.style.display = 'none'; state.bossActive = false; }
+  }
+}
+
+/* ================================================================
+   PICKUPS — crystals, chests, win check
+   ================================================================ */
+function collectCrystal(island, c) {
+  c.taken = true;
+  island.crystalsGot++;
+  state.crystals++;
+  scene.remove(c.mesh);
+  AudioSys.sfx('pickup');
+  spawnParticles(c.mesh.position.clone(), 0xffa54d, 12, 3, 0.6, 1.4);
+  updateHUD();
+  if (island.crystalsGot >= island.crystalsTotal) {
+    if (island.portal) {
+      setPortalOpen(island, true);
+      showBanner('🔓 GATE OPEN!', 'Walk through the golden portal!');
+      AudioSys.sfx('gate');
+    } else {
+      showBanner('💎 ALL CRYSTALS FOUND!', 'Now slay the dragon!');
+      AudioSys.sfx('gate');
+    }
+  }
+  checkWin();
+}
+
+function openChest(c) {
+  c.opened = true;
+  AudioSys.sfx('chest');
+  const giveCrystals = Math.random() < 0.5;
+  if (giveCrystals) {
+    state.crystals += CFG.chestReward.crystals;
+    showHint(`🎁 Chest opened! +${CFG.chestReward.crystals} crystals!`, 2600);
+  } else {
+    state.coins += CFG.chestReward.coins;
+    showHint(`🎁 Chest opened! +${CFG.chestReward.coins} coins!`, 2600);
+    AudioSys.sfx('coin');
+  }
+  spawnParticles(c.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd23e, 16, 3.5, 0.7, 1.4);
+  updateHUD();
+  checkWin();
+}
+
+function checkWin() {
+  const last = world.islands[world.islands.length - 1];
+  const dragon = last.monsters.find(m => m.type === 'dragon');
+  const dragonDead = dragon && !dragon.alive;
+  if (dragonDead && last.crystalsGot >= last.crystalsTotal && state.mode === 'playing') {
+    state.mode = 'victory';
+    state.playSeconds = Math.floor((performance.now() - state.startTime) / 1000);
+    el.victoryNick.textContent = state.nick;
+    const mm = Math.floor(state.playSeconds / 60), ss = state.playSeconds % 60;
+    el.victoryStats.innerHTML =
+      `⏱ Time: <b>${mm}:${String(ss).padStart(2, '0')}</b><br>` +
+      `💎 Crystals: <b>${state.crystals} / ${el.statCrystalsTotal.textContent}</b><br>` +
+      `🪙 Coins: <b>${state.coins}</b> &nbsp;•&nbsp; ⚔️ Monsters slain: <b>${state.kills}</b><br>` +
+      `🗡 Weapon: <b>${player.weapon.name}</b>`;
+    el.victory.classList.remove('hidden');
+    AudioSys.sfx('win');
+  }
+}
+
+/* ================================================================
+   SHOP — crystals buy weapons (active); crypto shown but LOCKED
+   ================================================================ */
+const ownedWeapons = new Set(['traveler']);
+function buildShop() {
+  el.shopWeapons.innerHTML = '';
+  for (const w of CFG.weapons) {
+    const div = document.createElement('div');
+    div.className = 'shop-item';
+    const owned = ownedWeapons.has(w.id);
+    const equipped = player.weapon.id === w.id;
+    const canAfford = state.crystals >= w.price;
+    div.innerHTML = `<div class="it-name">${w.name}</div>
+      <div class="it-desc">${w.desc}</div>
+      <div class="it-price">${w.price === 0 ? 'FREE' : '💎 ' + w.price + ' crystals'}</div>`;
+    const btn = document.createElement('button');
+    btn.className = 'buy-btn';
+    btn.textContent = equipped ? '✓ EQUIPPED' : owned ? 'EQUIP' : 'BUY';
+    btn.disabled = equipped || (!owned && !canAfford);
+    btn.onclick = () => {
+      if (!owned) {
+        if (state.crystals < w.price) { el.shopMsg.textContent = 'Not enough crystals!'; AudioSys.sfx('deny'); return; }
+        state.crystals -= w.price;
+        ownedWeapons.add(w.id);
+        AudioSys.sfx('buy');
+        showHint(`⚔️ Bought ${w.name}!`, 2200);
+      }
+      equipWeapon(w);
+      buildShop(); updateHUD();
+    };
+    div.appendChild(btn);
+    el.shopWeapons.appendChild(div);
+  }
+  el.shopCrypto.innerHTML = '';
+  for (const c of CFG.crypto) {
+    const div = document.createElement('div');
+    div.className = 'shop-item locked';
+    div.innerHTML = `<div class="it-name">${c.symbol}<span class="soon-badge">COMING SOON</span></div>
+      <div class="it-desc">${c.name}<br>${c.rate}<br><i>Exchange in development.</i></div>
+      <div class="it-price" style="color:#ff9a9a">🔒 Locked</div>`;
+    const btn = document.createElement('button');
+    btn.className = 'buy-btn';
+    btn.textContent = 'EXCHANGE';
+    btn.onclick = () => {
+      el.shopMsg.textContent = `💱 ${c.symbol} exchange is not available yet — the game is still in development.`;
+      AudioSys.sfx('deny');
+    };
+    div.appendChild(btn);
+    el.shopCrypto.appendChild(div);
+  }
+  refreshShopBalance();
+}
+function refreshShopBalance() {
+  el.shopBalance.textContent = `💎 Crystals: ${state.crystals}  •  🪙 Coins: ${state.coins}`;
+}
+function equipWeapon(w) {
+  player.weapon = w;
+  player.light.color.set(w.color);
+  el.weaponName.textContent = w.name;
+  AudioSys.sfx('buy');
+}
+function openShop() {
+  if (state.mode !== 'playing') return;
+  state.mode = 'shop';
+  el.shopMsg.textContent = '';
+  buildShop();
+  el.shop.classList.remove('hidden');
+}
+function closeShop() {
+  if (state.mode !== 'shop') return;
+  el.shop.classList.add('hidden');
+  state.mode = 'playing';
+}
+
+/* ================================================================
+   HUD + banners + hints
+   ================================================================ */
+function updateHUD() {
+  el.hudNick.textContent = state.nick;
+  el.hpFill.style.width = Math.max(0, player.hp / player.maxHp * 100) + '%';
+  el.hpText.textContent = `HP ${Math.ceil(player.hp)} / ${player.maxHp}`;
+  el.statCrystals.textContent = state.crystals;
+  el.statCoins.textContent = state.coins;
+  el.statKills.textContent = state.kills;
+  const isl = currentIsland();
+  el.islandName.textContent = '📍 ' + isl.cfg.name;
+  const left = isl.monsters.filter(m => m.alive).length;
+  el.enemiesLeft.textContent = left > 0 ? `👹 Enemies left: ${left}` : '✅ Island clear!';
+  el.energyFill.style.width = (player.energy / CFG.energy.max * 100) + '%';
+  refreshShopBalance();
+}
+function updateSkillIcons() {
+  const map = { q: el.skQ, e: el.skE, f: el.skF, v: el.skV };
+  for (const k of ['q', 'e', 'f', 'v']) {
+    const cd = player.cd[k];
+    const icon = map[k];
+    const cdEl = icon.querySelector('.cd');
+    icon.classList.remove('ready', 'ult-ready');
+    if (cd > 0) {
+      cdEl.style.display = 'block';
+      cdEl.textContent = Math.ceil(cd);
+    } else {
+      cdEl.style.display = 'none';
+      if (k === 'v') {
+        if (player.energy >= CFG.skills.v.energyCost) icon.classList.add('ult-ready');
+      } else icon.classList.add('ready');
+    }
+  }
+}
+let bannerTimer = null, hintTimer = null;
+function showBanner(text, sub) {
+  el.banner.textContent = text;
+  el.bannerSub.textContent = sub || '';
+  el.banner.classList.add('show');
+  el.bannerSub.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { el.banner.classList.remove('show'); el.bannerSub.classList.remove('show'); }, 2600);
+}
+function showHint(text, ms) {
+  el.hint.textContent = text;
+  el.hint.style.display = 'block';
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => { el.hint.style.display = 'none'; }, ms || 2200);
+}
+
+/* ================================================================
+   GAME STATES
+   ================================================================ */
+function startGame() {
+  const nick = el.nickInput.value.trim();
+  state.nick = nick ? nick.slice(0, 16) : 'Warrior';
+  el.btnStart.blur(); el.nickInput.blur();   // so Space won't re-click START mid-game
+  AudioSys.init(); AudioSys.resume(); AudioSys.startMusic();
+  el.title.classList.add('hidden');
+  el.hud.style.display = 'block';
+  if (isTouch) el.touchUi.style.display = 'block';
+  state.mode = 'playing';
+  state.startTime = performance.now();
+  updateHUD();
+  showBanner(CFG.islands[0].name, 'Find ' + CFG.islands[0].crystals + ' crystals to open the gate!');
+}
+function pauseGame() {
+  if (state.mode !== 'playing') return;
+  state.mode = 'paused';
+  el.pause.classList.remove('hidden');
+}
+function resumeGame() {
+  if (state.mode !== 'paused') return;
+  el.pause.classList.add('hidden');
+  state.mode = 'playing';
+}
+el.btnStart.addEventListener('click', startGame);
+el.nickInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); e.stopPropagation(); });
+el.btnResume.addEventListener('click', resumeGame);
+el.btnRestart.addEventListener('click', () => location.reload());
+el.btnPlayAgain.addEventListener('click', () => location.reload());
+el.btnMute.addEventListener('click', () => { AudioSys.init(); AudioSys.setMuted(!AudioSys.muted); });
+el.btnMute2.addEventListener('click', () => { AudioSys.init(); AudioSys.setMuted(!AudioSys.muted); });
+el.btnShop.addEventListener('click', () => { if (state.mode === 'playing') openShop(); });
+el.btnPause.addEventListener('click', () => { if (state.mode === 'playing') pauseGame(); else if (state.mode === 'paused') resumeGame(); });
+el.btnCloseShop.addEventListener('click', closeShop);
+el.btnRec.addEventListener('click', () => toggleRecord());
+
+/* ================================================================
+   RECORDER — canvas.captureStream + game audio, WebM, auto-stop 65s
+   ================================================================ */
+const Recorder = { mr: null, chunks: [], recording: false, startT: 0, stopTimer: null, tickTimer: null, recDest: null };
+function toggleRecord() {
+  if (Recorder.recording) stopRecord();
+  else startRecord();
+}
+function startRecord() {
+  try {
+    if (!renderer.domElement.captureStream || typeof MediaRecorder === 'undefined') {
+      showHint('⚠️ Recording is not supported in this browser.', 2600);
+      return;
+    }
+    AudioSys.init();
+    if (!Recorder.recDest) {
+      Recorder.recDest = AudioSys.ctx.createMediaStreamDestination();
+      AudioSys.master.connect(Recorder.recDest);
+    }
+    const vStream = renderer.domElement.captureStream(30);
+    const tracks = [...vStream.getVideoTracks(), ...Recorder.recDest.stream.getAudioTracks()];
+    const stream = new MediaStream(tracks);
+    const mr = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    Recorder.chunks = [];
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) Recorder.chunks.push(e.data); };
+    mr.onstop = () => {
+      const blob = new Blob(Recorder.chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'skyfall-gameplay.webm';
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+      showHint('📹 Gameplay saved as skyfall-gameplay.webm', 3000);
+    };
+    mr.start(500);
+    Recorder.mr = mr;
+    Recorder.recording = true;
+    Recorder.startT = Date.now();
+    el.btnRec.classList.add('rec-on');
+    el.btnRec.textContent = '■';
+    el.recLabel.style.display = 'block';
+    Recorder.tickTimer = setInterval(() => {
+      const s = Math.floor((Date.now() - Recorder.startT) / 1000);
+      el.recLabel.textContent = `● REC ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }, 500);
+    Recorder.stopTimer = setTimeout(() => { if (Recorder.recording) stopRecord(); }, CFG.recorder.maxSeconds * 1000);
+  } catch (err) {
+    console.warn('Recorder failed:', err);
+    showHint('⚠️ Recording could not start.', 2600);
+  }
+}
+function stopRecord() {
+  try { if (Recorder.mr && Recorder.mr.state !== 'inactive') Recorder.mr.stop(); } catch (e) { /* noop */ }
+  clearTimeout(Recorder.stopTimer);
+  clearInterval(Recorder.tickTimer);
+  Recorder.recording = false;
+  el.btnRec.classList.remove('rec-on');
+  el.btnRec.textContent = '●';
+  el.recLabel.style.display = 'none';
+}
+
+/* ================================================================
+   MAIN LOOP + ambient animation + adaptive quality
+   ================================================================ */
+const clock = new THREE.Clock();
+let fpsEMA = 60, fpsCheckT = 0, pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // FPS adaptation (heavy high-poly GLBs: drop pixel ratio if slow)
+  fpsEMA = fpsEMA * 0.95 + (dt > 0 ? 1 / dt : 60) * 0.05;
+  fpsCheckT += dt;
+  if (fpsCheckT > 5) {
+    fpsCheckT = 0;
+    if (fpsEMA < 26 && pixelRatio > 1.0) {
+      pixelRatio = Math.max(1.0, pixelRatio - 0.25);
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    } else if (fpsEMA > 55 && pixelRatio < 1.5) {
+      pixelRatio = Math.min(1.5, pixelRatio + 0.25);
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  }
+
+  // Ambient: crystals spin + bob, torch flames flicker, clouds drift
+  for (const isl of world.islands) {
+    for (const c of isl.crystals) {
+      if (c.taken) continue;
+      c.mesh.rotation.y += dt * 1.4;
+      c.mesh.position.y = c.mesh.userData.baseY + Math.sin(t * 1.6 + c.mesh.userData.phase) * 0.28;
+    }
+    for (const tr of isl.torches) {
+      const f = 1 + Math.sin(t * 9 + tr.position.x) * 0.18;
+      tr.userData.flame.scale.set(1.6 * f, 2.2 * f, 1);
+    }
+  }
+  for (const c of clouds) {
+    c.position.x += c.userData.speed * dt;
+    if (c.position.x > 320) c.position.x = -320;
+  }
+  sunSprite.material.opacity = 0.9 + Math.sin(t * 0.5) * 0.1;
+
+  // Timed visuals
+  if (slashT > 0) {
+    slashT -= dt;
+    slashArc.material.opacity = Math.max(0, slashT / 0.18) * 0.9;
+    slashArc.scale.setScalar(1 + (0.18 - slashT) * 2.2);
+    if (slashT <= 0) slashArc.visible = false;
+  }
+  if (fireConeT > 0) {
+    fireConeT -= dt;
+    fireCone.material.opacity = Math.max(0, fireConeT / 0.3) * 0.85;
+    fireCone.position.set(player.pos.x + Math.sin(player.yaw) * 2.5, player.pos.y + 1.3, player.pos.z + Math.cos(player.yaw) * 2.5);
+    if (fireConeT <= 0) fireCone.visible = false;
+  }
+  if (skyBeamT > 0) {
+    skyBeamT -= dt;
+    skyBeam.material.opacity = Math.max(0, skyBeamT / 0.6) * 0.85;
+    if (skyBeamT <= 0) skyBeam.visible = false;
+  }
+  if (shockT > 0) {
+    shockT -= dt;
+    const k = 1 - shockT / 0.7;
+    shockRing.scale.setScalar(1 + k * 14);
+    shockRing.material.opacity = Math.max(0, shockT / 0.7) * 0.9;
+    if (shockT <= 0) shockRing.visible = false;
+  }
+
+  if (state.mode === 'playing') {
+    updatePlayer(dt);
+    updateMonsters(dt);
+    updateProjectiles(dt);
+    updateSkillIcons();
+  }
+  updateParticles(dt);
+  renderer.render(scene, camera);
+}
+
+/* ================================================================
+   BOOT
+   ================================================================ */
+setLoadProgress(0, 'Starting…');
+loadAllModels();
+animate();
+</script>
+</body>
+</html>

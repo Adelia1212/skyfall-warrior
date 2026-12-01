@@ -32,6 +32,14 @@
   #boss-wrap .boss-name { font-size: 16px; font-weight: 800; color: #ff5c5c; text-shadow: 0 2px 8px #000; }
   #boss-fill { background: linear-gradient(90deg, #a10000, #ff3b3b); }
 
+  /* ---------- Compass: arrow to the nearest crystal / gate / dragon ---------- */
+  #compass { position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; gap: 8px; background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,215,106,0.5); border-radius: 20px; padding: 5px 14px;
+    font-size: 15px; font-weight: 800; color: #ffe259; text-shadow: 0 1px 4px #000; }
+  #compass-arrow { display: inline-block; font-size: 18px; line-height: 1; }
+  #compass-dist { white-space: nowrap; }
+
   #top-buttons { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; pointer-events: auto; }
   .hud-btn { width: 46px; height: 46px; border-radius: 12px; border: 1px solid rgba(255,190,90,0.55);
     background: rgba(10, 6, 24, 0.7); color: #ffd76a; font-size: 21px; cursor: pointer; }
@@ -173,6 +181,8 @@
     <div class="boss-name">🐉 FIRE DRAGON — BOSS</div>
     <div class="bar-outer"><div class="bar-inner" id="boss-fill"></div></div>
   </div>
+
+  <div id="compass"><span id="compass-arrow">▲</span><span id="compass-dist"></span></div>
 
   <div id="top-buttons">
     <button class="hud-btn" id="btn-mute" title="Mute / Unmute (M)">🔊</button>
@@ -332,7 +342,7 @@ const CFG = {
   chestReward: { crystals: 2, coins: 10 },
   chestTrigger: 2.5, // walk-over radius for chests (generous, >= 2.5 m)
   hpRegen: { delay: 5, rate: 4 }, // +4 HP/s after 5s with no damage taken
-  collider: { treeR: 1.3, rockMinR: 1.2, pillarR: 0.7, gateR: 2.2, spireLocalR: 0.04, spireCap: 11.1 }, // solid circle colliders (m) — treeR covers the foliage cone (r 1.7 at head height); spireLocalR is the measured mountain foot (the mesa's steep wall starts at local r≈0.04; the old 0.055 sat 3 m beyond the foot, an invisible wall before the platform steps); spireCap keeps the 12 m spawn clear on every island
+  collider: { treeR: 1.3, rockMinR: 1.2, pillarR: 0.7, gateR: 2.2, spireLocalR: 0.015, spireCap: 11.1 }, // solid circle colliders (m) — treeR covers the foliage cone (r 1.7 at head height); spireLocalR is the ACTUAL crystal-spire rock at the very centre (local r≈0.015, world ≈3 m on Sunrise). The mesa AROUND it (local r 0.03-0.045, world 6-9 m) is a steep 8-15 m cliff, NOT a solid mass — the old 0.04 sat the collider at the mesa FOOT (r 8 m), so the player was stopped before the step-up probe could ever reach a step and stood stuck at the foot of the platform (QA #4). With the collider on the rock only, the player can walk up the mesa wall (snap rule) and the terrace is climbable. The mesa top is walkable; the rock spire itself stays solid.
   recorder: { maxSeconds: 65 },
   modelForward: { warrior: Math.PI / 2, human: 0, demon: 0, dragon: 0 } // the warrior GLB is authored facing local -X (Mixamo skeleton: left foot at z=-0.17, right foot at z=+0.17; mesh centroid biased +X toward the cape on its back). +PI/2 rotates its visual front onto the attack/movement direction (sin yaw, cos yaw). At 0 the slash fired 90 deg off, to the warrior's right side — Dell saw the arc behind/sideways instead of in front of the sword. Monsters stay 0 (their Tripo GLBs have no skeleton to measure facing from; flag for Chrome QA).
 };
@@ -351,6 +361,7 @@ const el = {
   statCoins: $('stat-coins'), statKills: $('stat-kills'),
   islandName: $('island-name'), enemiesLeft: $('enemies-left'),
   bossWrap: $('boss-wrap'), bossFill: $('boss-fill'),
+  compass: $('compass'), compassArrow: $('compass-arrow'), compassDist: $('compass-dist'),
   banner: $('banner'), bannerSub: $('banner-sub'), hint: $('hint'),
   btnMute: $('btn-mute'), btnRec: $('btn-rec'), btnShop: $('btn-shop'), btnPause: $('btn-pause'),
   recLabel: $('rec-label'), btnResume: $('btn-resume'), btnRestart: $('btn-restart'), btnMute2: $('btn-mute2'),
@@ -1067,18 +1078,19 @@ function buildIsland(cfg, index) {
     index: terrainIndex,
   } : null;
 
-  // CENTRAL SPIRE COLLIDER — measured from the real island GLB
-  // (assets/island.glb, 167,553 verts): the rocky mound around the crystal
-  // spire is a solid mass to local r≈0.045 (rock +2 to +13 m above walkY)
-  // with 4 diagonal ridges to local r≈0.055-0.06 (+3 m). World radius =
-  // local r × scale × 2.5 (stretch). Capped at 11.1 m so the island spawn
-  // (12 m south of centre) stays clear on every island (11.1 + 0.6 player
-  // radius = 11.7 < 12). ALWAYS solid — the player must never walk into
-  // the central rock (Dell: the warrior was embedded in it). The thin
-  // diagonal ridge fins past the cap may still be grazed — see report.
+  // CENTRAL SPIRE COLLIDER — the crystal-spire rock at the very centre
+  // only (local r≈0.015, world ≈3 m on Sunrise). The mesa wall around it
+  // (r 6-9 m, 8-15 m tall) is CLIMBABLE terrain, not a solid mass — the old
+  // r 8 m collider sat exactly at the mesa foot and stopped the player
+  // before any step-up could fire (QA #4: 10 W presses, zero movement).
+  // The collider is marked terrain:true so the camera solver treats the
+  // mesa as terrain (ray sampling) instead of a disc obstacle.
   island.spireR = Math.min(cfg.scale * CFG.islandStretch.x * CFG.collider.spireLocalR, CFG.collider.spireCap);
-  island.clearR = island.spireR + 2; // nothing spawns inside the mound + buffer
-  island.colliders.push({ x: island.center.x, z: island.center.z, r: island.spireR });
+  // Placement clearance stays at 13 m (the mesa slope r<11 is steep rock —
+  // props/crystals/chests/monsters spawn on the gentle apron, not on the
+  // cliff face), independent of the small spire collider.
+  island.clearR = 13;
+  island.colliders.push({ x: island.center.x, z: island.center.z, r: island.spireR, terrain: true });
 
   // Props
   const propSpots = [];
@@ -1092,10 +1104,12 @@ function buildIsland(cfg, index) {
     propSpots.push(obj);
     // Solid colliders: big trees (trunk) + large boulders — never walk-through.
     // Flowers / torches / mushrooms are small and stay walk-through.
+    // h = obstacle height above the terrain (the camera solver raises the
+    // camera OVER it instead of only pulling in close).
     if (obj.userData.colliderR) {
-      island.colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.colliderR });
+      island.colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.colliderR, h: 6.2 }); // tree: trunk 2.2 + cones to 6.2 m
     } else if (obj.userData.radius && obj.userData.radius >= CFG.collider.rockMinR) {
-      island.colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.radius * 0.9 });
+      island.colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.radius * 0.9, h: obj.userData.radius + 0.4 }); // boulder top ≈ centre 0.4 + radius
     }
     return obj;
   };
@@ -1163,9 +1177,9 @@ function buildIsland(cfg, index) {
     // (arch base) blocks while the gate is locked and lets the player
     // through (teleport) once open.
     island.colliders.push(
-      { x: pp.x - 2.0, z: pp.z, r: CFG.collider.pillarR },
-      { x: pp.x + 2.0, z: pp.z, r: CFG.collider.pillarR },
-      { x: pp.x, z: pp.z, r: CFG.collider.gateR, lockedOnly: true }
+      { x: pp.x - 2.0, z: pp.z, r: CFG.collider.pillarR, h: 5.9 }, // stone pillar + cap crystal
+      { x: pp.x + 2.0, z: pp.z, r: CFG.collider.pillarR, h: 5.9 },
+      { x: pp.x, z: pp.z, r: CFG.collider.gateR, lockedOnly: true, h: 5.9 } // arch top
     );
   }
 
@@ -1228,6 +1242,60 @@ function buildPlayer() {
   player.pos.copy(world.islands[0].spawn);
   outer.position.copy(player.pos);
   wireWarriorBones();
+  applyCapeWave(); // vertex-shader ripple on the red cape (stiff otherwise)
+}
+
+/* ================================================================
+   CAPE WAVE — the red cape is baked into the single warrior GLB mesh
+   (1 mesh, 1 material, Mixamo skeleton), so it never ripples on its
+   own (Dell: "baju jubahnya kaku ya"). Fixed with a vertex-shader wave
+   on the warrior material only (onBeforeCompile):
+   - The model faces local -X, so the cape hangs on the +X side behind
+     the body. Cape vertices are x > ~0.2 in bind-pose local coords,
+     hanging from the shoulders (y ~0.85) down to the hem (y ~0).
+     Measured from the real GLB (22,557 verts): x > 0.25 verts exist at
+     every height below 0.85 with a wide z spread (-0.27..0.33) — that
+     is the cape sheet; the torso back stays mostly within x < 0.25.
+   - The weight ramps in with x (0.20 -> 0.30) and fades to 0 at the
+     shoulders (y 0.50 -> 0.90), so only the cape moves — the gold armor
+     and body stay solid.
+   - The wave is applied AFTER skinning (post-skinning `transformed`),
+     so it never fights the procedural bone animation. It ripples
+     outward (+X, away from the body) with a little side sway (Z),
+     ~0.077 m at the hem in world units (0.035 local x 2.2 scale).
+   - uCapeEnergy ramps with walking (0.15 idle breeze, 1.0 walking,
+     1.3 dashing), updated every frame in updateWarriorAnim.
+   - Placeholder warrior (GLB failed) has no cape — skipped via
+     modelLoaded.warrior, so the capsule body never wobbles.
+   ================================================================ */
+const capeShader = { shader: null }; // captured shader, for the per-frame uniform update
+function applyCapeWave() {
+  if (!modelLoaded.warrior || !models.warrior) return; // placeholder has no cape
+  models.warrior.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || m.userData.capeWave) continue;
+      m.userData.capeWave = true;
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.uCapeTime = { value: 0 };
+        shader.uniforms.uCapeEnergy = { value: 0.15 };
+        shader.vertexShader = 'uniform float uCapeTime;\nuniform float uCapeEnergy;\n' + shader.vertexShader.replace(
+          '#include <skinning_vertex>',
+          `#include <skinning_vertex>
+          {
+            float capeW = smoothstep(0.20, 0.30, position.x) * (1.0 - smoothstep(0.50, 0.90, position.y));
+            float capeFlap = 0.7 * sin(uCapeTime * 6.0 + position.y * 9.0 + position.z * 3.0)
+                           + 0.3 * sin(uCapeTime * 9.7 + position.y * 14.0 + 1.3);
+            transformed.x += capeW * uCapeEnergy * 0.035 * capeFlap;
+            transformed.z += capeW * uCapeEnergy * 0.018 * sin(uCapeTime * 5.1 + position.y * 7.0 + position.z * 4.0);
+          }`
+        );
+        capeShader.shader = shader;
+      };
+      m.customProgramCacheKey = () => 'skyfallCapeWave';
+    }
+  });
 }
 
 /* ================================================================
@@ -1294,6 +1362,14 @@ function poseBone(key, angle) {
 function triggerSlashAnim() { slashAnimT = 0.6; }
 
 function updateWarriorAnim(dt) {
+  // Cape wave uniforms: the cape ripples with time; the energy ramps up
+  // while walking/running (and flares on dash) and settles to a gentle
+  // breeze at idle. Guarded — no shader exists for the placeholder.
+  if (capeShader.shader) {
+    capeShader.shader.uniforms.uCapeTime.value = performance.now() * 0.001;
+    capeShader.shader.uniforms.uCapeEnergy.value =
+      Math.min(1.3, 0.15 + 0.85 * walkBlend + (state.dashT > 0 ? 0.3 : 0));
+  }
   // No bones (placeholder model if the GLB failed) — keep the old whole-model bob.
   if (!warriorBones.hips) {
     player.inner.position.y = player.moving ? Math.abs(Math.sin(player.walkPhase)) * 0.09 : Math.sin(performance.now() * 0.002) * 0.02;
@@ -1563,23 +1639,58 @@ function lockedGateBanner(island, pd) {
   return { text: '🔒 GATE LOCKED!', sub: `Collect all crystals on this island first (${island.crystalsGot}/${island.crystalsTotal})` };
 }
 
-// Raise the camera so terrain never hides the player. Returns the camera Y.
-// camY is the planned height; terrainAt(x, z) returns the terrain height
-// (or null off-mesh). The camera must sit above the terrain at its own XZ
-// (+1.5 m), and the sight line to the player must clear the terrain at the
-// midpoint (+0.5 m) — raising the camera by D lifts the line's midpoint by
-// D/2, hence the 2x factor. Pure function (no THREE/DOM) so the headless
-// test can run it against the real heightmap.
-function raiseCameraForTerrain(playerY, camY, camX, camZ, midX, midZ, terrainAt) {
-  let y = camY;
-  const camTerr = terrainAt(camX, camZ);
-  if (camTerr !== null && y < camTerr + 1.5) y = camTerr + 1.5;
-  const midTerr = terrainAt(midX, midZ);
-  if (midTerr !== null) {
-    const lineMid = (y + playerY + 2.0) / 2;
-    if (midTerr > lineMid - 0.5) y += 2 * (midTerr - lineMid + 0.5);
+// Camera solver — keep the camera FAR (12 m) and raise it OVER an obstacle
+// instead of only pulling it close. The old 2D collider clamp pulled the
+// camera straight in to 5 m whenever a tree/rock/wall sat between the camera
+// and the player, so against the terrace wall the warrior filled 40%+ of the
+// screen (QA #4). The solver tries distances 12 -> 10 -> 8 -> 6 -> 5 m and,
+// for each, computes the camera height that keeps the sight line clear of
+// the terrain (sampled every 1 m along the ray) and of every blocking
+// collider's top (terrain + h). It takes the FARTHEST distance whose
+// required height is sane (<= player + 14 m); only as a last resort does it
+// pull in close — and even then the height is capped, so the view is a high
+// angle, not a nose-close shot. The mesa itself is terrain (collider flag
+// terrain:true) — the ray samples cover it, so its near-vertical wall is
+// handled by the same rule. Pure function (no THREE/DOM) so the headless
+// test can run it against the real heightmap. Returns {dist, cy}.
+function solveCamera(playerY, camYaw, camPitch, playerPos, colliders, gateLocked, terrainAt) {
+  const eyeY = playerY + 2.0;
+  const dx = Math.sin(camYaw), dz = Math.cos(camYaw); // player -> camera (horizontal)
+  const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+  let last = null;
+  for (const D of [12, 10, 8, 6, 5]) {
+    let cy = eyeY + sinP * D;
+    // Sight line must clear the terrain at every 1 m sample along the ray.
+    // (Line height at distance s from the player is eyeY + (cy-eyeY)*s/D,
+    // so clearing a terrain top T at s needs cy >= eyeY + (T-eyeY)*D/s.)
+    for (let s = 1; s < D; s += 1) {
+      const th = terrainAt(playerPos.x + dx * s, playerPos.z + dz * s);
+      if (th === null) continue;
+      const need = eyeY + (th + 0.5 - eyeY) * D / s;
+      if (need > cy) cy = need;
+    }
+    // ... and clear every blocking collider's top (terrain + its height).
+    for (const c of colliders) {
+      if (c.terrain) continue; // the mesa is terrain — the samples above cover it
+      if (c.lockedOnly && !gateLocked) continue; // an open gate is not solid
+      const relX = c.x - playerPos.x, relZ = c.z - playerPos.z;
+      const along = relX * dx + relZ * dz;
+      if (along <= 0.5 || along >= D) continue;
+      const perp = Math.abs(relX * dz - relZ * dx);
+      if (perp >= c.r + 1.0) continue;
+      const base = terrainAt(c.x, c.z);
+      const top = (base === null ? playerY : base) + (c.h || 0);
+      const need = eyeY + (top + 0.5 - eyeY) * D / along;
+      if (need > cy) cy = need;
+    }
+    // The camera itself must sit above the terrain at its own XZ (+1.5 m).
+    const cx = playerPos.x + dx * cosP * D, cz = playerPos.z + dz * cosP * D;
+    const camTerr = terrainAt(cx, cz);
+    if (camTerr !== null && cy < camTerr + 1.5) cy = camTerr + 1.5;
+    last = { dist: D, cy: Math.min(cy, playerY + 20) };
+    if (cy <= playerY + 14) return { dist: D, cy };
   }
-  return y;
+  return last; // last resort: closest distance, height capped (high angle)
 }
 
 function updatePlayer(dt) {
@@ -1671,8 +1782,12 @@ function updatePlayer(dt) {
   // Step-up probe: look a short step ahead in the movement direction so the
   // player steps ONTO ledges instead of needing to be exactly on the edge
   // (the height query returns null in a steep wall's XZ gap, so a probe past
-  // the gap is what makes walking up a ledge reliable). Only steps up to
-  // 2.5 m (a climbable step); taller walls stay blocked by their collider.
+  // the gap is what makes walking up a ledge reliable). Reaches 1.0 m ahead
+  // and climbs steps up to 4.0 m — the mesa's low terrace steps are 1-4 m,
+  // and the old 0.6 m / 2.5 m probe missed the taller ones (QA #4: the
+  // player was blocked at the foot of the platform). Taller walls are
+  // climbed via the snap rule below (the feet rise as they reach the
+  // higher ground, a quick scramble, never buried in the rock).
   // Null fallback: hold the current Y through a query gap — flat walkY can
   // be metres off the real ground in dips, which made the player bob/float.
   const tH = terrainHeightAt(island, player.pos.x, player.pos.z);
@@ -1680,8 +1795,8 @@ function updatePlayer(dt) {
   if (player.onGround && player.moving) {
     const md = Math.hypot(mx, mz);
     if (md > 0.01) {
-      const aheadH = terrainHeightAt(island, player.pos.x + mx / md * 0.6, player.pos.z + mz / md * 0.6);
-      if (aheadH !== null && aheadH > groundY && aheadH - groundY <= 2.5) groundY = aheadH;
+      const aheadH = terrainHeightAt(island, player.pos.x + mx / md * 1.0, player.pos.z + mz / md * 1.0);
+      if (aheadH !== null && aheadH > groundY && aheadH - groundY <= 4.0) groundY = aheadH;
     }
   }
   // Gravity / jump — land on the terrain, not on flat walkY. Off-mesh (null)
@@ -1691,14 +1806,22 @@ function updatePlayer(dt) {
     player.vy -= CFG.player.gravity * dt;
     player.pos.y += player.vy * dt;
     if (player.pos.y <= landY) { player.pos.y = landY; player.vy = 0; player.onGround = true; }
+  } else if (groundY < player.pos.y - 2.0) {
+    // The ground fell away by > 2 m (walked off the mesa edge / a ledge) —
+    // FALL with gravity instead of snapping down, so dropping off a cliff
+    // reads as a real drop, not a teleport.
+    player.onGround = false; player.vy = 0;
   } else {
     // Walk the bumps: glide the feet onto the terrain (fast lerp, no snap).
     // But a rock ledge/step (the terrain can jump 2.6 m in one step, e.g.
     // the rock spike at local (0.08, 0.1)) is NOT a smooth bump — a lerp
-    // would leave the feet buried in the rock for ~0.2 s, so snap onto
-    // (or off) any step taller than 0.5 m. Smooth ground always lerps.
+    // would leave the feet buried in the rock for ~0.2 s, so snap UP onto
+    // any step taller than 0.5 m. Stepping DOWN is the opposite: a snap down
+    // reads as a teleport, and a probe-lifted player dropping back (the
+    // probe saw a step ahead, then a taller wall blocked it) is a visible
+    // bobble — so step down gradually (lerp) instead of snapping.
     const dy = groundY - player.pos.y;
-    if (Math.abs(dy) > 0.5) player.pos.y = groundY;
+    if (dy > 0.5) player.pos.y = groundY; // snap UP onto a step/ledge
     else {
       player.pos.y += dy * Math.min(1, dt * 20);
       if (Math.abs(dy) < 0.02) player.pos.y = groundY;
@@ -1718,35 +1841,19 @@ function updatePlayer(dt) {
   player.outer.position.copy(player.pos);
   player.outer.rotation.y = player.yaw;
 
-  // Camera: third person, behind + above, smooth. Shorten the camera
-  // distance when a solid object (tree foliage / rock / gate pillar) sits
-  // between the camera and the player, so foliage never fills the screen
-  // and hides the warrior. The camera ray is checked in 2D (the foliage
-  // band covers the camera's height); the closest blocking collider wins.
-  let camDist = 12.0; // Dell: camera was too close at 8.2 — pull back for a wider view
+  // Camera: third person, behind + above, smooth. solveCamera() keeps the
+  // camera FAR (12 m) and raises it OVER an obstacle (tree / rock / terrace
+  // wall) instead of only pulling it close — the old 2D clamp forced the
+  // camera to 5 m against the wall and the warrior filled 40%+ of the
+  // screen (QA #4). Dell: camDist 12.0, clamp floor 5.0.
   const cp = state.camPitch;
   const gateLockedCam = island.portal ? !island.portalOpen : false;
-  {
-    const dx = Math.sin(state.camYaw), dz = Math.cos(state.camYaw); // player -> camera (horizontal)
-    for (const c of island.colliders) {
-      if (c.lockedOnly && !gateLockedCam) continue; // an open gate is not solid
-      const relX = c.x - player.pos.x, relZ = c.z - player.pos.z;
-      const along = relX * dx + relZ * dz;
-      if (along <= 0.5 || along >= camDist) continue;
-      const perp = Math.abs(relX * dz - relZ * dx);
-      if (perp < c.r + 1.0) camDist = Math.min(camDist, Math.max(5.0, along - c.r - 0.5));
-    }
-  }
+  const solved = solveCamera(player.pos.y, state.camYaw, cp, player.pos,
+    island.colliders, gateLockedCam, (x, z) => terrainHeightAt(island, x, z));
+  const camDist = solved.dist;
   const cx = player.pos.x + Math.sin(state.camYaw) * Math.cos(cp) * camDist;
   const cz = player.pos.z + Math.cos(state.camYaw) * Math.cos(cp) * camDist;
-  // Terrain occlusion: a hill/mound between the camera and the player can
-  // hide the warrior completely (the collider clamp above only checks solid
-  // objects, not terrain). Raise the camera so it stays above the terrain
-  // and the sight line clears the mound at the midpoint.
-  let cy2 = player.pos.y + 2.0 + Math.sin(cp) * camDist;
-  cy2 = raiseCameraForTerrain(player.pos.y, cy2, cx, cz,
-    (player.pos.x + cx) / 2, (player.pos.z + cz) / 2,
-    (x, z) => terrainHeightAt(island, x, z));
+  const cy2 = solved.cy;
   camera.position.lerp(new THREE.Vector3(cx, cy2, cz), Math.min(1, dt * 10));
   camera.lookAt(player.pos.x, player.pos.y + 2.0, player.pos.z);
   if (state.shakeT > 0) {
@@ -1790,6 +1897,8 @@ function updatePlayer(dt) {
   }
   // Treasure from smashed chests (coins + crystal pickups arc out, then bob)
   updateTreasure(dt);
+  // Compass: arrow to the nearest crystal / gate / dragon, updated every frame
+  updateCompass();
 }
 
 function lerpAngle(a, b, t) {
@@ -1846,15 +1955,20 @@ function updateParticles(dt) {
   }
 }
 
-// Slash arc visual (reused mesh) — big bright gold arc, 0.6 s, on every
-// sword attack and every skill so the swing is unmistakable.
+// Slash arc visual (reused mesh) — big bright gold arc, 1.2 s, on every
+// sword attack and every skill so the swing is unmistakable. The old 0.6 s
+// arc faded linearly AND grew 2.2x, so by 0.5 s (when a screenshot is taken)
+// it was a faint giant ring at 17% opacity — invisible in every QA #4
+// post-click screenshot. Now: full opacity for the first 0.9 s, then a quick
+// fade; the ring grows only 1.4x; the band is thicker and additive, so it
+// reads as a gold crescent even at a glance.
 // VERTICAL, facing the camera (YXZ order: Z spins the arc segment to the
 // top, Y turns the ring toward the camera). The old flat/horizontal ring
 // was seen nearly edge-on from the third-person camera, so it read as
 // almost nothing even though it fired every attack.
 const slashArc = new THREE.Mesh(
-  new THREE.RingGeometry(1.6, 4.0, 24, 1, -0.9, 1.8),
-  new THREE.MeshBasicMaterial({ color: 0xffe259, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+  new THREE.RingGeometry(1.2, 4.2, 24, 1, -0.9, 1.8),
+  new THREE.MeshBasicMaterial({ color: 0xffe259, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
 );
 slashArc.rotation.order = 'YXZ';
 slashArc.visible = false;
@@ -1868,9 +1982,9 @@ function showSlash(color) {
   slashArc.position.set(player.pos.x + fx * 1.2, player.pos.y + 1.4, player.pos.z + fz * 1.2);
   slashArc.rotation.set(0, state.camYaw, Math.PI / 2);
   slashArc.visible = true;
-  slashT = 0.6;
+  slashT = 1.2;
   // Gold spark burst along the swing path, so the slash reads even at a glance.
-  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.8, 1.4, Math.cos(player.yaw) * 1.8)), 0xffe259, 16, 7, 0.6, 1.8);
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.8, 1.4, Math.cos(player.yaw) * 1.8)), 0xffe259, 20, 7, 1.0, 1.8);
 }
 // Fire cone for Flame Dash (reused mesh)
 const fireCone = new THREE.Mesh(
@@ -2114,6 +2228,22 @@ function onPlayerDown() {
     player.invulnT = 2; // 2 s invulnerability after respawn (no spawn-camping)
     player.outer.position.copy(player.pos);
     camera.position.set(player.pos.x, player.pos.y + 6, player.pos.z + 10);
+    // Clear the spawn area: push every live monster on this island to at
+    // least 10 m from the spawn point (monsters can spawn/wander right next
+    // to it, so without this the player respawns into a fight and dies again
+    // immediately — QA #4). They walk back in (~3 s at 3.2 m/s) after the
+    // 2 s invulnerability, so the player gets real breathing room.
+    for (const m of isl.monsters) {
+      if (!m.alive) continue;
+      const mp = m.outer.position;
+      const d = Math.hypot(mp.x - isl.spawn.x, mp.z - isl.spawn.z);
+      if (d < 10) {
+        const ux = d > 0.01 ? (mp.x - isl.spawn.x) / d : 1, uz = d > 0.01 ? (mp.z - isl.spawn.z) / d : 0;
+        mp.x = isl.spawn.x + ux * 10; mp.z = isl.spawn.z + uz * 10;
+        mp.y = terrainHeightAt(isl, mp.x, mp.z) ?? isl.walkY;
+        m.attackT = Math.max(m.attackT, 1.0); // don't let it attack the instant it walks back
+      }
+    }
     // Clear the defeat banner immediately on respawn (it used to linger).
     clearTimeout(bannerTimer);
     el.banner.classList.remove('show'); el.bannerSub.classList.remove('show');
@@ -2261,7 +2391,9 @@ function breakChest(c) {
   if (c.prompt) c.prompt.visible = false;
   if (c.glow) c.glow.visible = false;
   AudioSys.sfx('chest');
-  showHint('💥 Chest smashed! Treasure!', 2200);
+  // Unmistakable: a smashed chest means TREASURE (Dell: "ada isi di
+  // dalamnya namanya harta karun"). Big center banner with the reward.
+  showBanner('💰 HARTA KARUN!', '+5 koin +1 kristal');
   // Debris burst: brown wood shards + gold sparks flying out
   spawnParticles(c.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x8a5a2b, 14, 4, 0.7, 1.4);
   spawnParticles(c.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd23e, 10, 3.5, 0.6, 1.2);
@@ -2453,6 +2585,48 @@ function closeShop() {
 /* ================================================================
    HUD + banners + hints
    ================================================================ */
+// HUD compass — an arrow at the top-centre pointing toward the next
+// objective, with a distance readout. Target: the nearest uncollected
+// crystal on the current island; once the island's crystals are all
+// collected, the gate (walk through it); on the last island (no gate) the
+// dragon boss. Hidden when there is nothing to point at. The arrow rotates
+// with the camera: 0 deg = straight ahead (up), 90 = right, 180 = behind.
+// Pure-ish (reads state/player/world, writes el) — the headless test runs
+// the direction math through compassTargetAngle().
+function compassTargetAngle(targetX, targetZ, playerX, playerZ, camYaw) {
+  const dx = targetX - playerX, dz = targetZ - playerZ;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.5) return { angle: 0, dist: 0 };
+  const ux = dx / d, uz = dz / d;
+  // Camera forward (world XZ) = (-sin camYaw, -cos camYaw); right = (cos, -sin).
+  const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+  const rgtX = Math.cos(camYaw), rgtZ = -Math.sin(camYaw);
+  const xCam = ux * rgtX + uz * rgtZ; // + = target is to the right
+  const yCam = ux * fwdX + uz * fwdZ; // + = target is ahead
+  return { angle: Math.atan2(xCam, yCam) * 180 / Math.PI, dist: d };
+}
+function updateCompass() {
+  const isl = currentIsland();
+  let target = null, label = '';
+  // Nearest uncollected crystal on this island
+  let best = null, bestD = Infinity;
+  for (const c of isl.crystals) {
+    if (c.taken) continue;
+    const d = Math.hypot(c.mesh.position.x - player.pos.x, c.mesh.position.z - player.pos.z);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  if (best) { target = best.mesh.position; label = '💎'; }
+  else if (isl.portal) { target = isl.portalPos; label = '🚪'; }
+  else {
+    const boss = isl.monsters.find(m => m.type === 'dragon' && m.alive);
+    if (boss) { target = boss.outer.position; label = '🐉'; }
+  }
+  if (!target) { el.compass.style.display = 'none'; return; }
+  const { angle, dist } = compassTargetAngle(target.x, target.z, player.pos.x, player.pos.z, state.camYaw);
+  el.compassArrow.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+  el.compassDist.textContent = `${label} ${Math.round(dist)}m`;
+  el.compass.style.display = 'flex';
+}
 function updateHUD() {
   el.hudNick.textContent = state.nick;
   el.hpFill.style.width = Math.max(0, player.hp / player.maxHp * 100) + '%';
@@ -2678,8 +2852,10 @@ function animate() {
   if (slashT > 0) {
     slashT -= dt;
     slashArc.rotation.y = state.camYaw; // keep the arc facing the camera while it lasts
-    slashArc.material.opacity = Math.max(0, slashT / 0.6) * 1.0;
-    slashArc.scale.setScalar(1 + (0.6 - slashT) * 2.2);
+    // Full opacity for the first 0.9 s, then fade over the last 0.3 s — the
+    // old linear fade from 1.0 over 0.6 s made the arc invisible by 0.5 s.
+    slashArc.material.opacity = slashT >= 0.3 ? 1.0 : Math.max(0, slashT / 0.3);
+    slashArc.scale.setScalar(1 + (1.2 - slashT) * 0.35); // gentle growth (was 2.2x — a faint giant ring)
     if (slashT <= 0) slashArc.visible = false;
   }
   if (fireConeT > 0) {

@@ -51,8 +51,9 @@
   #banner-sub { position: absolute; top: calc(22% + 46px); left: 50%; transform: translateX(-50%);
     font-size: 16px; color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
   #banner-sub.show { opacity: 1; }
-  #hint { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); font-size: 14px;
-    color: #fff; background: rgba(0,0,0,0.55); padding: 6px 14px; border-radius: 20px; display: none; }
+  #hint { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); font-size: 14px;
+    color: #fff; background: rgba(0,0,0,0.6); padding: 7px 16px; border-radius: 20px; display: none;
+    max-width: 92vw; text-align: center; }
 
   #watermark { position: absolute; bottom: 10px; right: 12px; font-size: 12px; font-weight: 700;
     color: rgba(255,255,255,0.55); text-shadow: 0 1px 4px #000; pointer-events: none; }
@@ -73,7 +74,7 @@
   #energy-wrap { width: 150px; margin-bottom: 4px; }
   #energy-wrap .lbl { font-size: 11px; font-weight: 800; color: #ffb347; text-align: center; }
   #energy-fill { background: linear-gradient(90deg, #ff9d00, #ffe259); width: 0%; }
-  #weapon-tag { position: absolute; bottom: 16px; left: 12px; font-size: 13px; }
+  #weapon-tag { margin-top: 6px; font-size: 13px; color: #e8d9ff; }
   #weapon-tag b { color: #ffd76a; }
 
   /* ---------- Touch controls ---------- */
@@ -140,7 +141,8 @@
     border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
   #shop-msg { text-align: center; color: #ffb3b3; font-size: 14px; min-height: 20px; margin-top: 10px; }
   #shop-balance { text-align: center; font-size: 15px; font-weight: 800; color: #ffd76a; }
-  .shop-close-row { text-align: center; }
+  .shop-close-row { position: sticky; bottom: 0; text-align: center; background: #1b0c3a;
+    margin: 12px -34px -28px; padding: 12px 34px 20px; border-radius: 0 0 18px 18px; }
 
   #victory-screen .card h1 { color: #7dff9e; text-shadow: 0 0 24px rgba(80, 255, 140, 0.7); }
   #victory-stats { font-size: 16px; line-height: 2; color: #fff; }
@@ -164,6 +166,7 @@
     </div>
     <div id="island-name">Sunrise Isle</div>
     <div id="enemies-left"></div>
+    <div id="weapon-tag">⚔️ <b id="weapon-name">Traveler's Sword</b></div>
   </div>
 
   <div id="boss-wrap">
@@ -185,7 +188,6 @@
   <div id="hint"></div>
 
   <div id="skill-bar">
-    <div id="weapon-tag" class="panel">⚔️ <b id="weapon-name">Traveler's Sword</b></div>
     <div class="skill"><div class="icon" id="sk-q">🔥<div class="cd"></div></div><div class="key">Q</div><div class="nm">Flame Dash</div></div>
     <div class="skill"><div class="icon" id="sk-e">🌪️<div class="cd"></div></div><div class="key">E</div><div class="nm">Whirlwind</div></div>
     <div class="skill"><div class="icon" id="sk-f">💎<div class="cd"></div></div><div class="key">F</div><div class="nm">Crystal Burst</div></div>
@@ -297,8 +299,13 @@ const CFG = {
   ],
   islandTopY: 0.70,
   islandWalkR: 0.21,
+  // Wide FLAT islands, not balls: the island GLB is 0.434 wide x 1.0 tall
+  // in local units, so a uniform scale reads as a small round mound.
+  // X/Z stretched 2.5x, Y slightly flattened 0.85x -> a wide landmass.
+  // X == Z (isotropic horizontal) so the holder's rotation.y can't distort it.
+  islandStretch: { x: 2.5, y: 0.85, z: 2.5 },
   crystal: { scale: 1.2 },   // real Crystal Shard GLB (model is 1.00 m tall, base at y=0) — collectible size
-  player: { speed: 7, jumpVel: 9.5, gravity: 24, hp: 100, baseAttack: 12, attackRange: 3.4, attackArc: 1.2, attackCooldown: 0.38, scale: 2.2 },
+  player: { speed: 7, jumpVel: 9.5, gravity: 24, hp: 100, baseAttack: 12, attackRange: 3.4, attackArc: 1.2, attackCooldown: 0.38, scale: 2.2, radius: 0.6 },
   monsters: {
     human:  { hp: 40,  speed: 3.2, damage: 6,  range: 1.9, attackCooldown: 1.2, coins: 5,  scale: 2.0, aggro: 22 },
     demon:  { hp: 90,  speed: 2.6, damage: 10, range: 2.1, attackCooldown: 1.4, coins: 10, scale: 2.6, aggro: 24 },
@@ -323,6 +330,9 @@ const CFG = {
     { symbol: "SOLANA", name: "Solana",   rate: "25 crystals = 0.05 SOL" }
   ],
   chestReward: { crystals: 2, coins: 10 },
+  chestTrigger: 2.5, // walk-over radius for chests (generous, >= 2.5 m)
+  hpRegen: { delay: 5, rate: 4 }, // +4 HP/s after 5s with no damage taken
+  collider: { treeR: 0.6, rockMinR: 1.2, pillarR: 0.7, gateR: 2.2 }, // solid circle colliders (m)
   recorder: { maxSeconds: 65 },
   modelForward: { warrior: 0, human: 0, demon: 0, dragon: 0 }
 };
@@ -509,6 +519,16 @@ function makeGlowTexture(inner, outer) {
   return t;
 }
 const glowTex = makeGlowTexture('rgba(255,240,200,1)', 'rgba(255,170,60,0.55)');
+// Floating "📦" prompt above unopened chests (shared canvas texture)
+const chestPromptTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.font = '92px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 10;
+  g.fillText('📦', 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
 const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, fog: false, depthWrite: false }));
 sunSprite.scale.set(180, 180, 1);
 sunSprite.position.set(180, 150, -420);
@@ -703,6 +723,7 @@ function makeTree() {
     new THREE.MeshStandardMaterial({ color: 0x3cb371, roughness: 1 }));
   c2.position.y = 5.0;
   g.add(trunk, c1, c2);
+  g.userData.colliderR = CFG.collider.treeR; // solid trunk — the player must not walk through it
   return g;
 }
 function makeFlower() {
@@ -741,10 +762,12 @@ function makeMushroom() {
   return g;
 }
 function makeRock() {
-  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6 + Math.random() * 0.9, 0),
+  const r = 0.6 + Math.random() * 0.9;
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0),
     new THREE.MeshStandardMaterial({ color: 0x8d8d9e, roughness: 1 }));
   rock.position.y = 0.4;
   rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+  rock.userData.radius = r; // visual size — large boulders get a solid collider
   return rock;
 }
 
@@ -839,18 +862,20 @@ function buildIsland(cfg, index) {
     cfg, index,
     center: new THREE.Vector3(cfg.pos[0], cfg.pos[1], cfg.pos[2]),
     scale: cfg.scale,
-    radius: cfg.scale * CFG.islandWalkR,
-    walkY: cfg.pos[1] + cfg.scale * CFG.islandTopY,
+    radius: cfg.scale * CFG.islandStretch.x * CFG.islandWalkR,
+    walkY: cfg.pos[1] + cfg.scale * CFG.islandStretch.y * CFG.islandTopY,
     crystals: [], chests: [], monsters: [],
     portal: null, portalOpen: false, portalPos: null,
     crystalsTotal: cfg.crystals, crystalsGot: 0,
+    colliders: [], // solid circle colliders {x, z, r, lockedOnly?} — player is pushed out, slides along
   };
   // Island GLB (cloned; first island uses the template directly)
   const src = models.island;
   const mesh = index === 0 ? src : src.clone();
   const holder = new THREE.Group();
   holder.position.copy(island.center);
-  holder.scale.setScalar(cfg.scale);
+  // Non-uniform stretch: wide + flat, not a ball (see CFG.islandStretch)
+  holder.scale.set(cfg.scale * CFG.islandStretch.x, cfg.scale * CFG.islandStretch.y, cfg.scale * CFG.islandStretch.z);
   holder.rotation.y = index * 1.7;
   holder.add(mesh);
   scene.add(holder);
@@ -864,19 +889,29 @@ function buildIsland(cfg, index) {
     obj.rotation.y = Math.random() * Math.PI * 2;
     scene.add(obj);
     propSpots.push(obj);
+    // Solid colliders: big trees (trunk) + large boulders — never walk-through.
+    // Flowers / torches / mushrooms are small and stay walk-through.
+    if (obj.userData.colliderR) {
+      island.colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.colliderR });
+    } else if (obj.userData.radius && obj.userData.radius >= CFG.collider.rockMinR) {
+      island.colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.radius * 0.9 });
+    }
     return obj;
   };
-  for (let i = 0; i < 5; i++) addProp(makeTree(), 5, island.radius);
-  for (let i = 0; i < 12; i++) addProp(makeFlower(), 3, island.radius);
-  for (let i = 0; i < 3; i++) addProp(makeTorch(), 6, island.radius);
-  for (let i = 0; i < 4; i++) addProp(makeMushroom(), 4, island.radius);
-  for (let i = 0; i < 5; i++) addProp(makeRock(), 5, island.radius);
+  // Props — spread across the wide disc, kept clear of the central crystal
+  // spire (the GLB's spire is ~0.036 local half-width at the centre, which
+  // the 2.5x stretch fattens to ~7-9 m, so nothing spawns within 10 m)
+  for (let i = 0; i < 10; i++) addProp(makeTree(), 10, island.radius);
+  for (let i = 0; i < 24; i++) addProp(makeFlower(), 10, island.radius);
+  for (let i = 0; i < 5; i++) addProp(makeTorch(), 11, island.radius);
+  for (let i = 0; i < 8; i++) addProp(makeMushroom(), 10, island.radius);
+  for (let i = 0; i < 10; i++) addProp(makeRock(), 11, island.radius);
   island.torches = propSpots.filter(o => o.userData.flame);
 
   // Crystals (real GLB shard: group origin is the shard's base, so baseY
   // puts its center ~1.5 m above the ground — same presence as before)
   for (let i = 0; i < cfg.crystals; i++) {
-    const p = randOnDisc(island.radius - 3, 4);
+    const p = randOnDisc(island.radius - 3, 10);
     const m = makeCrystalMesh();
     const baseY = island.walkY + 0.9;
     m.position.set(island.center.x + p.x, baseY, island.center.z + p.z);
@@ -888,26 +923,44 @@ function buildIsland(cfg, index) {
 
   // Chests
   for (let i = 0; i < cfg.chests; i++) {
-    const p = randOnDisc(island.radius - 4, 6);
+    const p = randOnDisc(island.radius - 4, 12);
     const m = makeChestMesh();
     m.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
     m.rotation.y = Math.random() * Math.PI * 2;
     scene.add(m);
-    island.chests.push({ mesh: m, opened: false, openT: 0 });
+    // Floating 📦 prompt — appears when the player is near, hidden once opened
+    const prompt = new THREE.Sprite(new THREE.SpriteMaterial({ map: chestPromptTex, transparent: true, depthWrite: false }));
+    prompt.scale.set(1.6, 1.6, 1);
+    prompt.position.set(m.position.x, island.walkY + 2.4, m.position.z);
+    prompt.visible = false;
+    scene.add(prompt);
+    island.chests.push({ mesh: m, opened: false, openT: 0, prompt });
   }
 
-  // Portal (all but last island)
+  // Portal (all but last island) — 6 m in from the rim, not 2.5 m: the GLB
+  // top surface dips toward the rim (0.67 at the edge vs 0.73 mid-disc),
+  // which is what made the hero float above the gate steps in QA.
   if (index < CFG.islands.length - 1) {
     const portal = buildPortal(island);
-    const pp = new THREE.Vector3(island.center.x, island.walkY, island.center.z - (island.radius - 2.5));
+    const pp = new THREE.Vector3(island.center.x, island.walkY, island.center.z - (island.radius - 6));
     portal.position.copy(pp);
     scene.add(portal);
     island.portal = portal;
     island.portalPos = pp;
     setPortalOpen(island, false);
+    // Solid gate: the two stone pillars are always solid; the portal plane
+    // (arch base) blocks while the gate is locked and lets the player
+    // through (teleport) once open.
+    island.colliders.push(
+      { x: pp.x - 2.0, z: pp.z, r: CFG.collider.pillarR },
+      { x: pp.x + 2.0, z: pp.z, r: CFG.collider.pillarR },
+      { x: pp.x, z: pp.z, r: CFG.collider.gateR, lockedOnly: true }
+    );
   }
 
-  island.spawn = new THREE.Vector3(island.center.x, island.walkY, island.center.z + 4);
+  // Spawn 12 m south of centre — clear of the central crystal spire,
+  // which the 2.5x stretch fattens to ~7-9 m half-width
+  island.spawn = new THREE.Vector3(island.center.x, island.walkY, island.center.z + 12);
   world.islands.push(island);
   return island;
 }
@@ -939,7 +992,7 @@ const player = {
   yaw: 0, vy: 0, onGround: true,
   hp: CFG.player.hp, maxHp: CFG.player.hp,
   weapon: CFG.weapons[0],
-  energy: 0, invulnT: 0,
+  energy: 0, invulnT: 0, lastDamageT: 0,
   cd: { q: 0, e: 0, f: 0, v: 0, attack: 0 },
   walkPhase: 0, moving: false,
 };
@@ -958,6 +1011,142 @@ function buildPlayer() {
   player.outer = outer; player.inner = inner; player.light = light;
   player.pos.copy(world.islands[0].spawn);
   outer.position.copy(player.pos);
+  wireWarriorBones();
+}
+
+/* ================================================================
+   PROCEDURAL BONE ANIMATION — the rigged warrior GLB has 0 animation
+   clips (Tripo animation export is paywalled), so the skeleton is
+   animated in code. Verified against the real GLB with Three.js
+   (GLTFLoader + applyBoneTransform, 2026-12-01):
+   - GLTFLoader strips ':' from bone names: 'mixamorig:Hips' loads as
+     'mixamorigHips'. Names are matched with non-alphanumerics stripped.
+   - Bone LOCAL rotations are NOT identity (e.g. LeftUpLeg is flipped
+     ~180 deg about X), so setting bone.rotation.x/z REPLACES the bind
+     pose and breaks the model. Correct approach: store each bone's base
+     quaternion and apply a small DELTA on top of it.
+   - With that approach, the PITCH axis (forward/backward swing) is the
+     bone's LOCAL Z for thighs, knees, arms and spine:
+       thigh  local Z -0.5 = leg swings FORWARD, +0.5 = BACKWARD
+       knee   local Z +0.5 = flex (foot back/up), -0.5 = extend
+       arm    local Z -0.5 = arm swings FORWARD, +0.5 = BACKWARD
+       spine  local Z -0.3 = lean FORWARD, +0.3 = lean BACKWARD
+       arm raise overhead: RightArm local Z -2.5 (hand above head)
+   - Hips position.y +0.05 lifts the whole body exactly +0.05 (bob).
+   ================================================================ */
+const BONE_NAMES = {
+  hips: 'mixamorigHips', spine: 'mixamorigSpine', spine1: 'mixamorigSpine1',
+  lUpLeg: 'mixamorigLeftUpLeg', lLeg: 'mixamorigLeftLeg', lFoot: 'mixamorigLeftFoot',
+  rUpLeg: 'mixamorigRightUpLeg', rLeg: 'mixamorigRightLeg', rFoot: 'mixamorigRightFoot',
+  lShoulder: 'mixamorigLeftShoulder', lArm: 'mixamorigLeftArm', lForeArm: 'mixamorigLeftForeArm',
+  rShoulder: 'mixamorigRightShoulder', rArm: 'mixamorigRightArm', rForeArm: 'mixamorigRightForeArm',
+  neck: 'mixamorigNeck', head: 'mixamorigHead',
+};
+const warriorBones = {};
+const warriorBaseQuat = {};
+let warriorHipsBaseY = 0;
+let walkBlend = 0;   // 0 = idle, 1 = full walk — ramps over ~0.15 s
+let slashAnimT = 0;  // >0 while a slash swing is playing (0.45 s)
+const _dq = new THREE.Quaternion();
+const _axisZ = new THREE.Vector3(0, 0, 1);
+
+function wireWarriorBones() {
+  if (!models.warrior) return;
+  const norm = (s) => s.replace(/[^A-Za-z0-9]/g, '');
+  models.warrior.traverse((o) => {
+    if (!o.isBone) return;
+    for (const [key, target] of Object.entries(BONE_NAMES)) {
+      if (norm(o.name) === norm(target)) {
+        warriorBones[key] = o;
+        warriorBaseQuat[key] = o.quaternion.clone();
+      }
+    }
+  });
+  if (warriorBones.hips) warriorHipsBaseY = warriorBones.hips.position.y;
+  const missing = Object.keys(BONE_NAMES).filter((k) => !warriorBones[k]);
+  if (missing.length) console.warn('Warrior bones missing (animation skips them):', missing.join(', '));
+  else console.log('Warrior bones wired:', Object.keys(warriorBones).length + '/' + Object.keys(BONE_NAMES).length);
+}
+
+// Set a bone to base pose + a small delta rotation about its local Z (pitch) axis.
+function poseBone(key, angle) {
+  const b = warriorBones[key];
+  if (!b || !warriorBaseQuat[key]) return;
+  b.quaternion.copy(warriorBaseQuat[key]).multiply(_dq.setFromAxisAngle(_axisZ, angle));
+}
+
+function triggerSlashAnim() { slashAnimT = 0.45; }
+
+function updateWarriorAnim(dt) {
+  // No bones (placeholder model if the GLB failed) — keep the old whole-model bob.
+  if (!warriorBones.hips) {
+    player.inner.position.y = player.moving ? Math.abs(Math.sin(player.walkPhase)) * 0.09 : Math.sin(performance.now() * 0.002) * 0.02;
+    player.inner.rotation.z = player.moving ? Math.sin(player.walkPhase) * 0.05 : 0;
+    return;
+  }
+  player.inner.position.y = 0;
+  player.inner.rotation.z = 0;
+  const t = performance.now() * 0.001;
+  // Blend walk in/out over ~0.15 s so the pose never snaps.
+  walkBlend += ((player.moving ? 1 : 0) - walkBlend) * Math.min(1, dt / 0.15);
+  walkBlend = Math.max(0, Math.min(1, walkBlend));
+  const ph = player.walkPhase;
+  const s = Math.sin(ph);
+  const w = walkBlend;
+
+  // WALK — legs swing opposite phase, knees flex on the backswing,
+  // arms swing opposite to the same-side leg, slight forward lean, hips bob.
+  const lThigh = -0.55 * w * s;
+  const rThigh = 0.55 * w * s;
+  const lKnee = 0.9 * w * Math.max(0, -s);
+  const rKnee = 0.9 * w * Math.max(0, s);
+  const lArmWalk = 0.4 * w * s;
+  const rArmWalk = -0.4 * w * s;
+  const spineLean = -0.08 * w;
+  const hipsBob = 0.05 * w * Math.abs(s);
+
+  // IDLE — gentle breathing as the walk blend fades out.
+  const idle = 1 - w;
+  const br = Math.sin(t * 1.8);
+  const spineBreath = 0.03 * idle * br;
+  const spine1Breath = 0.03 * idle * Math.sin(t * 1.8 + 0.5);
+  const hipsBreath = 0.02 * idle * Math.sin(t * 1.8 + 0.3);
+
+  // SLASH (0.45 s) — windup: right arm rises overhead; sweep: arm chops
+  // down across the body, left arm braces, spine twists with the swing.
+  let slashRArm = 0, slashRShoulder = 0, slashLArm = 0, slashSpine = 0, slashRFore = 0;
+  if (slashAnimT > 0) {
+    slashAnimT -= dt;
+    const k = 1 - Math.max(0, slashAnimT) / 0.45;
+    if (k < 0.33) {
+      const u = k / 0.33;
+      slashRArm = -2.2 * u;
+      slashRShoulder = 0.6 * u;
+      slashLArm = 0.3 * u;
+      slashSpine = 0.12 * u;
+    } else {
+      const u = (k - 0.33) / 0.67;
+      const e = u * u * (3 - 2 * u);
+      slashRArm = -2.2 + 3.0 * e;      // -2.2 (overhead) -> +0.8 (swept down across)
+      slashRShoulder = 0.6 - 0.9 * e;
+      slashLArm = 0.3 - 0.5 * e;
+      slashSpine = 0.12 - 0.24 * e;
+      slashRFore = 0.5 * Math.sin(u * Math.PI); // forearm snap mid-swing
+    }
+  }
+
+  // Apply — each bone is set once per frame from its base quaternion.
+  poseBone('lUpLeg', lThigh);
+  poseBone('rUpLeg', rThigh);
+  poseBone('lLeg', lKnee);
+  poseBone('rLeg', rKnee);
+  poseBone('lArm', lArmWalk + slashLArm);
+  poseBone('rArm', rArmWalk + slashRArm);
+  poseBone('rShoulder', slashRShoulder);
+  poseBone('rForeArm', slashRFore);
+  poseBone('spine', spineLean + spineBreath + slashSpine);
+  poseBone('spine1', spine1Breath);
+  warriorBones.hips.position.y = warriorHipsBaseY + hipsBob + hipsBreath;
 }
 
 function makeHpBar(width, y) {
@@ -985,7 +1174,7 @@ function spawnMonster(island, type, index) {
   const barH = cfg.scale * 1.15 + 0.9;
   const hpBar = makeHpBar(type === 'dragon' ? 3.2 : 1.7, barH);
   outer.add(hpBar);
-  const p = randOnDisc(island.radius - 5, 8);
+  const p = randOnDisc(island.radius - 5, 12);
   outer.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
   scene.add(outer);
   const m = {
@@ -1024,6 +1213,7 @@ window.addEventListener('keydown', (e) => {
   if (state.mode !== 'playing') {
     if (e.code === 'Escape' && state.mode === 'paused') resumeGame();
     if (e.code === 'Escape' && state.mode === 'shop') closeShop();
+    if (e.code === 'KeyB' && state.mode === 'shop') closeShop(); // B toggles the shop
     return;
   }
   if (e.code === 'KeyQ') useSkill('q');
@@ -1104,11 +1294,41 @@ function doJump() {
   AudioSys.sfx('jump');
 }
 
+/* ================================================================
+   COLLISION — circle colliders (gate pillars, locked portal plane,
+   big trees, large boulders). Push-out moves the player to the
+   collider edge along the push-out direction, so the player SLIDES
+   along the obstacle instead of getting stuck. Crystals, chests and
+   monsters are NOT colliders (walk-over / reachable by design).
+   Pure function on plain {x, z} so the headless test can extract
+   and run it. gateLocked = this island's gate is still locked.
+   ================================================================ */
+function resolveCollisions(pos, colliders, playerR, gateLocked) {
+  for (const c of colliders) {
+    if (c.lockedOnly && !gateLocked) continue;
+    const minD = c.r + playerR;
+    let dx = pos.x - c.x, dz = pos.z - c.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= minD) continue;
+    if (d < 0.001) { pos.x = c.x + minD; pos.z = c.z; continue; } // dead centre: push +x
+    const push = minD - d;
+    pos.x += dx / d * push;
+    pos.z += dz / d * push;
+  }
+}
+
 function updatePlayer(dt) {
   const island = currentIsland();
   // Cooldowns
   for (const k of ['q', 'e', 'f', 'v', 'attack']) player.cd[k] = Math.max(0, player.cd[k] - dt);
   player.invulnT = Math.max(0, player.invulnT - dt);
+
+  // HP regen out of combat: +4 HP/s after 5s with no damage taken
+  if (player.hp > 0 && player.hp < player.maxHp &&
+      performance.now() - player.lastDamageT > CFG.hpRegen.delay * 1000) {
+    player.hp = Math.min(player.maxHp, player.hp + CFG.hpRegen.rate * dt);
+    updateHUD();
+  }
 
   // Movement input (camera-relative)
   let ix = 0, iz = 0;
@@ -1169,6 +1389,13 @@ function updatePlayer(dt) {
     player.pos.z = island.center.z + dz / d * maxR;
   }
 
+  // Solid collision: gate pillars / locked portal / big trees / boulders.
+  // Runs after movement AND the dash, so Flame Dash stops at solid geometry
+  // instead of passing through it (dash step max 1.3 m < smallest blocked
+  // diameter 2.6 m, so it cannot tunnel through in one frame).
+  resolveCollisions(player.pos, island.colliders, CFG.player.radius,
+    island.portal ? !island.portalOpen : false);
+
   // Spin (whirlwind) visual
   if (state.spinT > 0) {
     state.spinT -= dt;
@@ -1176,10 +1403,8 @@ function updatePlayer(dt) {
     if (state.spinT <= 0) player.inner.rotation.y = CFG.modelForward.warrior;
   }
 
-  // Walk bob (static GLB pose reads as alive)
-  const bob = player.moving ? Math.abs(Math.sin(player.walkPhase)) * 0.09 : Math.sin(performance.now() * 0.002) * 0.02;
-  player.inner.position.y = bob;
-  player.inner.rotation.z = player.moving ? Math.sin(player.walkPhase) * 0.05 : 0;
+  // Procedural bone animation (walk / idle / slash) — replaces the old whole-model bob
+  updateWarriorAnim(dt);
 
   player.outer.position.copy(player.pos);
   player.outer.rotation.y = player.yaw;
@@ -1206,15 +1431,18 @@ function updatePlayer(dt) {
     const pd = Math.hypot(player.pos.x - island.portalPos.x, player.pos.z - island.portalPos.z);
     if (pd < 4.5 && performance.now() - state.gateMsgT > 3000) {
       state.gateMsgT = performance.now();
-      showHint(`🔒 Gate locked! Collect all crystals on this island first (${island.crystalsGot}/${island.crystalsTotal})`, 2600);
+      showBanner('🔒 GATE LOCKED!', `Collect all crystals on this island first (${island.crystalsGot}/${island.crystalsTotal})`);
       AudioSys.sfx('deny');
     }
   }
 
-  // Chest walk-over
+  // Chest walk-over (generous 2.5 m trigger, horizontal distance so
+  // jumping does not affect it) + floating 📦 prompt when near
   for (const c of island.chests) {
-    if (c.opened) continue;
-    if (c.mesh.position.distanceTo(player.pos) < 2.4) openChest(c);
+    if (c.opened) { if (c.prompt) c.prompt.visible = false; continue; }
+    const d2 = Math.hypot(c.mesh.position.x - player.pos.x, c.mesh.position.z - player.pos.z);
+    if (c.prompt) c.prompt.visible = d2 < 7;
+    if (d2 < CFG.chestTrigger) openChest(c);
   }
   // Crystal pickup
   for (const c of island.crystals) {
@@ -1400,6 +1628,7 @@ function normalAttack() {
   player.cd.attack = CFG.player.attackCooldown;
   faceNearestEnemy(8);
   showSlash(player.weapon.color);
+  triggerSlashAnim(); // procedural bone slash — arm + sword visibly swing
   AudioSys.sfx('slash');
   const dmg = CFG.player.baseAttack * player.weapon.attackMul;
   const hits = enemiesInCone(player.pos, player.yaw, CFG.player.attackRange, CFG.player.attackArc);
@@ -1416,6 +1645,7 @@ function useSkill(key) {
     return;
   }
   player.cd[key] = sk.cooldown;
+  triggerSlashAnim(); // every skill reads as an attack — arm visibly swings
   faceNearestEnemy(10);
   if (key === 'q') {
     // Flame Dash
@@ -1501,6 +1731,7 @@ function hurtPlayer(dmg) {
   if (player.invulnT > 0 || state.mode !== 'playing') return;
   player.hp = Math.max(0, player.hp - dmg);
   player.invulnT = 0.6;
+  player.lastDamageT = performance.now(); // HP regen clock restarts on every hit
   AudioSys.sfx('hurt');
   el.hpFill.style.background = 'linear-gradient(90deg,#ff1e1e,#ff6a5c)';
   setTimeout(() => { el.hpFill.style.background = ''; }, 200);
@@ -1618,6 +1849,7 @@ function collectCrystal(island, c) {
 
 function openChest(c) {
   c.opened = true;
+  if (c.prompt) c.prompt.visible = false;
   AudioSys.sfx('chest');
   const giveCrystals = Math.random() < 0.5;
   if (giveCrystals) {
@@ -1810,7 +2042,7 @@ el.btnRestart.addEventListener('click', () => location.reload());
 el.btnPlayAgain.addEventListener('click', () => location.reload());
 el.btnMute.addEventListener('click', () => { AudioSys.init(); AudioSys.setMuted(!AudioSys.muted); });
 el.btnMute2.addEventListener('click', () => { AudioSys.init(); AudioSys.setMuted(!AudioSys.muted); });
-el.btnShop.addEventListener('click', () => { if (state.mode === 'playing') openShop(); });
+el.btnShop.addEventListener('click', () => { if (state.mode === 'playing') openShop(); else if (state.mode === 'shop') closeShop(); });
 el.btnPause.addEventListener('click', () => { if (state.mode === 'playing') pauseGame(); else if (state.mode === 'paused') resumeGame(); });
 el.btnCloseShop.addEventListener('click', closeShop);
 el.btnRec.addEventListener('click', () => toggleRecord());
@@ -1913,6 +2145,9 @@ function animate() {
     for (const tr of isl.torches) {
       const f = 1 + Math.sin(t * 9 + tr.position.x) * 0.18;
       tr.userData.flame.scale.set(1.6 * f, 2.2 * f, 1);
+    }
+    for (const c of isl.chests) {
+      if (c.prompt && c.prompt.visible) c.prompt.position.y = isl.walkY + 2.4 + Math.sin(t * 2 + c.mesh.position.x) * 0.15;
     }
   }
   for (const c of clouds) {

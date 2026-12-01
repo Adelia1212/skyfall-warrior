@@ -1309,12 +1309,34 @@ function applyCapeWave() {
      ~180 deg about X), so setting bone.rotation.x/z REPLACES the bind
      pose and breaks the model. Correct approach: store each bone's base
      quaternion and apply a small DELTA on top of it.
-   - With that approach, the PITCH axis (forward/backward swing) is the
-     bone's LOCAL Z for thighs, knees, arms and spine:
-       thigh  local Z -0.5 = leg swings FORWARD, +0.5 = BACKWARD
+   - The PITCH axis (forward/backward swing) is NOT the bone's local Z
+     for every bone — measured from the real GLB (bind quaternions +
+     forward kinematics, 2026-12-01): local Z is the pitch axis ONLY for
+     the spine chain (spine dot(Z)=0.999, spine1 0.993) — so the old
+     "spine leans sideways" suspicion was WRONG: the spine lean is a
+     pure forward/back bend, and the head stays within 0.004 m of the
+     body's vertical axis through the whole walk cycle (tolerance
+     0.05 m). The torso is upright; the sideways sway came from the
+     LIMBS: local Z is only 0.95-0.98 aligned with pitch for the
+     thighs/knees (feet scissored sideways up to 0.15 m in game units),
+     0.78-0.80 for the arms (right hand flailed sideways up to 0.11 m),
+     and ~0.09 for the SHOULDERS (local Z is nearly a twist axis there
+     — the old shoulder rotation pushed the arm BACKWARD and sideways,
+     and the forearm snap flung the hand sideways: the unclear attack
+     direction). Fix: a per-bone TRUE pitch axis (BONE_PITCH_AXIS,
+     measured offline: a = inverse(bone world orientation) x lateral,
+     sign-flipped to stay near +Z so the existing angle signs keep
+     working). With these axes the walk is pure forward/back: hand/foot
+     lateral excursion 0.051/0.070 -> 0.000 (local units), the slash
+     chop ends IN FRONT of the body (was behind centre + 0.67 m to the
+     side), and the head stays upright. Sign note: local Z -0.3 moves a
+     thigh's foot BACKWARD (+X, the model faces -X), +0.3 moves it
+     FORWARD — the old comment had the sign flipped; the stride still
+     works because left/right use opposite signs.
+       thigh  local Z -0.5 = leg swings BACKWARD, +0.5 = FORWARD
        knee   local Z +0.5 = flex (foot back/up), -0.5 = extend
-       arm    local Z -0.5 = arm swings FORWARD, +0.5 = BACKWARD
-       spine  local Z -0.3 = lean FORWARD, +0.3 = lean BACKWARD
+       arm    local Z -0.5 = arm swings BACKWARD, +0.5 = FORWARD
+       spine  local Z -0.3 = lean BACKWARD, +0.3 = lean FORWARD
        arm raise overhead: RightArm local Z -2.5 (hand above head)
    - Hips position.y +0.05 lifts the whole body exactly +0.05 (bob).
    ================================================================ */
@@ -1328,11 +1350,26 @@ const BONE_NAMES = {
 };
 const warriorBones = {};
 const warriorBaseQuat = {};
+// TRUE pitch axis per bone, in the bone's local frame — measured from the
+// real warrior GLB (see the comment above): a = inverse(bone world
+// orientation) x lateral, sign-flipped to stay near +Z. Local Z is the
+// pitch axis only for the spine chain; the arms (dot 0.78-0.80) and
+// especially the shoulders (dot ~0.09) need their own axis, or the limbs
+// swing sideways (the visible walk tilt + unclear slash direction).
+const BONE_PITCH_AXIS = {
+  spine: [0.053, 0.000, 0.999], spine1: [-0.117, 0.000, 0.993],
+  lUpLeg: [-0.049, 0.296, 0.954], rUpLeg: [0.115, -0.279, 0.953],
+  lLeg: [0.083, 0.183, 0.980], rLeg: [0.228, -0.147, 0.962],
+  lArm: [0.189, 0.594, 0.782], rArm: [0.165, -0.578, 0.799],
+  lShoulder: [0.286, 0.953, 0.095], rShoulder: [0.499, -0.862, 0.091],
+  rForeArm: [-0.827, -0.362, 0.431],
+};
 let warriorHipsBaseY = 0;
 let walkBlend = 0;   // 0 = idle, 1 = full walk — ramps over ~0.15 s
 let slashAnimT = 0;  // >0 while a slash swing is playing (0.6 s)
 const _dq = new THREE.Quaternion();
 const _axisZ = new THREE.Vector3(0, 0, 1);
+const _pitchAxis = new THREE.Vector3();
 
 function wireWarriorBones() {
   if (!models.warrior) return;
@@ -1352,11 +1389,17 @@ function wireWarriorBones() {
   else console.log('Warrior bones wired:', Object.keys(warriorBones).length + '/' + Object.keys(BONE_NAMES).length);
 }
 
-// Set a bone to base pose + a small delta rotation about its local Z (pitch) axis.
+// Set a bone to base pose + a small delta rotation about its TRUE pitch
+// axis (BONE_PITCH_AXIS — per bone, so the limb swings purely forward/back
+// in the body's sagittal plane instead of scissoring sideways). Falls back
+// to local Z for bones without a measured axis.
 function poseBone(key, angle) {
   const b = warriorBones[key];
   if (!b || !warriorBaseQuat[key]) return;
-  b.quaternion.copy(warriorBaseQuat[key]).multiply(_dq.setFromAxisAngle(_axisZ, angle));
+  const ax = BONE_PITCH_AXIS[key];
+  if (ax) _pitchAxis.set(ax[0], ax[1], ax[2]).normalize();
+  else _pitchAxis.copy(_axisZ);
+  b.quaternion.copy(warriorBaseQuat[key]).multiply(_dq.setFromAxisAngle(_pitchAxis, angle));
 }
 
 function triggerSlashAnim() { slashAnimT = 0.6; }
@@ -1955,20 +1998,22 @@ function updateParticles(dt) {
   }
 }
 
-// Slash arc visual (reused mesh) — big bright gold arc, 1.2 s, on every
-// sword attack and every skill so the swing is unmistakable. The old 0.6 s
-// arc faded linearly AND grew 2.2x, so by 0.5 s (when a screenshot is taken)
-// it was a faint giant ring at 17% opacity — invisible in every QA #4
-// post-click screenshot. Now: full opacity for the first 0.9 s, then a quick
-// fade; the ring grows only 1.4x; the band is thicker and additive, so it
-// reads as a gold crescent even at a glance.
+// Slash arc visual (reused mesh) — a THIN gold crescent, 1.2 s, on every
+// sword attack and every skill so the swing is unmistakable. The old ring
+// (1.2-4.2, 8.4 m wide, ~4x the warrior's height) read as a giant pale
+// fan covering half the screen (Dell: "attack apaan gambar wiffy
+// begitu?"). Now: a thin crescent (outer 2.5, inner 1.8, 0.7 m band,
+// 1.0 rad) at sword reach (1.7 m in front), full opacity for the first
+// 0.9 s, then a quick fade; the ring grows only 1.4x; the band is
+// additive, so it reads as a sharp gold crescent at a glance. Sparks are
+// small and bright (14 x 0.9, 0.7 s) instead of a soft orange cloud.
 // VERTICAL, facing the camera (YXZ order: Z spins the arc segment to the
 // top, Y turns the ring toward the camera). The old flat/horizontal ring
 // was seen nearly edge-on from the third-person camera, so it read as
 // almost nothing even though it fired every attack.
 const slashArc = new THREE.Mesh(
-  new THREE.RingGeometry(1.2, 4.2, 24, 1, -0.9, 1.8),
-  new THREE.MeshBasicMaterial({ color: 0xffe259, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+  new THREE.RingGeometry(1.8, 2.5, 24, 1, -0.5, 1.0),
+  new THREE.MeshBasicMaterial({ color: 0xffc21c, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
 );
 slashArc.rotation.order = 'YXZ';
 slashArc.visible = false;
@@ -1979,12 +2024,13 @@ function showSlash(color) {
   // In front of the player (along the facing direction), at chest height,
   // vertical, facing the camera — the arc sweeps across the top, in view.
   const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-  slashArc.position.set(player.pos.x + fx * 1.2, player.pos.y + 1.4, player.pos.z + fz * 1.2);
+  slashArc.position.set(player.pos.x + fx * 1.7, player.pos.y + 1.4, player.pos.z + fz * 1.7);
   slashArc.rotation.set(0, state.camYaw, Math.PI / 2);
   slashArc.visible = true;
   slashT = 1.2;
-  // Gold spark burst along the swing path, so the slash reads even at a glance.
-  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.8, 1.4, Math.cos(player.yaw) * 1.8)), 0xffe259, 20, 7, 1.0, 1.8);
+  // Sharp gold spark burst along the swing path (same color as the arc),
+  // so the slash reads even at a glance.
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.7, 1.4, Math.cos(player.yaw) * 1.7)), color, 14, 8, 0.7, 0.9);
 }
 // Fire cone for Flame Dash (reused mesh)
 const fireCone = new THREE.Mesh(
@@ -2092,7 +2138,7 @@ function normalAttack() {
   if (state.mode !== 'playing' || player.cd.attack > 0) return;
   player.cd.attack = CFG.player.attackCooldown;
   faceNearestEnemy(8);
-  showSlash(0xffe259); // bright gold arc on every sword attack
+  showSlash(0xffc21c); // saturated gold crescent on every sword attack
   triggerSlashAnim(); // procedural bone slash — arm + sword visibly swing
   AudioSys.sfx('slash');
   const dmg = CFG.player.baseAttack * player.weapon.attackMul;

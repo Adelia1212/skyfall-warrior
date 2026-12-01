@@ -332,7 +332,7 @@ const CFG = {
   chestReward: { crystals: 2, coins: 10 },
   chestTrigger: 2.5, // walk-over radius for chests (generous, >= 2.5 m)
   hpRegen: { delay: 5, rate: 4 }, // +4 HP/s after 5s with no damage taken
-  collider: { treeR: 0.6, rockMinR: 1.2, pillarR: 0.7, gateR: 2.2 }, // solid circle colliders (m)
+  collider: { treeR: 1.3, rockMinR: 1.2, pillarR: 0.7, gateR: 2.2, spireLocalR: 0.055, spireCap: 11.1 }, // solid circle colliders (m) — treeR covers the foliage cone (r 1.7 at head height); spireLocalR is the measured central-mound radius (see buildIsland); spireCap keeps the 12 m spawn clear on every island
   recorder: { maxSeconds: 65 },
   modelForward: { warrior: 0, human: 0, demon: 0, dragon: 0 }
 };
@@ -356,7 +356,7 @@ const el = {
   recLabel: $('rec-label'), btnResume: $('btn-resume'), btnRestart: $('btn-restart'), btnMute2: $('btn-mute2'),
   btnCloseShop: $('btn-close-shop'), shopWeapons: $('shop-weapons'), shopCrypto: $('shop-crypto'),
   shopMsg: $('shop-msg'), shopBalance: $('shop-balance'), weaponName: $('weapon-name'),
-  energyFill: $('energy-fill'), victoryNick: $('victory-nick'), victoryStats: $('victory-stats'),
+  skillBar: $('skill-bar'), energyFill: $('energy-fill'), victoryNick: $('victory-nick'), victoryStats: $('victory-stats'),
   btnPlayAgain: $('btn-play-again'), touchUi: $('touch-ui'),
   skQ: $('sk-q'), skE: $('sk-e'), skF: $('sk-f'), skV: $('sk-v'),
 };
@@ -374,7 +374,7 @@ const AudioSys = {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.master = this.ctx.createGain(); this.master.gain.value = 0.55;
       this.master.connect(this.ctx.destination);
-      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.16;
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.35;
       this.musicGain.connect(this.master);
     } catch (e) { console.warn('Audio unavailable', e); }
   },
@@ -397,7 +397,7 @@ const AudioSys = {
     o.connect(g); g.connect(this.master);
     o.start(t0); o.stop(t0 + dur + 0.05);
   },
-  noise(dur, vol, freq = 1200, when = 0) {
+  noise(dur, vol, freq = 1200, when = 0, slideTo = null) {
     if (!this.ctx || this.muted) return;
     const t0 = this.ctx.currentTime + when;
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
@@ -406,6 +406,7 @@ const AudioSys = {
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const src = this.ctx.createBufferSource(); src.buffer = buf;
     const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+    if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
     const g = this.ctx.createGain(); g.gain.value = vol;
     src.connect(f); f.connect(g); g.connect(this.master);
     src.start(t0);
@@ -413,16 +414,20 @@ const AudioSys = {
   sfx(name) {
     if (!this.ctx) return;
     switch (name) {
-      case 'slash': this.noise(0.14, 0.5, 2600); this.tone(340, 0.12, 'square', 0.10, 0, 140); break;
+      // Sword slash — loud whoosh: filtered noise sweeping down + a low thump.
+      case 'slash': this.noise(0.35, 0.8, 3000, 0, 800); this.tone(160, 0.18, 'sine', 0.3, 0, 70); break;
       case 'hit': this.tone(190, 0.1, 'square', 0.16, 0, 90); break;
       case 'hurt': this.tone(220, 0.25, 'triangle', 0.22, 0, 130); break;
       case 'pickup': this.tone(880, 0.12, 'sine', 0.22); this.tone(1318, 0.18, 'sine', 0.22, 0.09); break;
       case 'chest': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.2, i * 0.07)); break;
       case 'coin': this.tone(988, 0.09, 'sine', 0.18); this.tone(1319, 0.14, 'sine', 0.18, 0.07); break;
-      case 'dash': this.noise(0.3, 0.45, 900); this.tone(500, 0.25, 'sawtooth', 0.08, 0, 180); break;
-      case 'whirl': this.noise(0.35, 0.4, 1800); this.tone(700, 0.3, 'triangle', 0.12, 0, 240); break;
-      case 'burst': this.tone(660, 0.2, 'sine', 0.2, 0, 990); this.noise(0.25, 0.35, 1400, 0.12); break;
-      case 'ulti': this.noise(0.7, 0.6, 500); this.tone(90, 0.8, 'sine', 0.5, 0, 40); [1046, 784, 659, 523].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.16, 0.5 + i * 0.08)); break;
+      // Tenaga dalam (inner power): every skill charges up (rising sawtooth
+      // 200→900 Hz) then releases a deep impact boom (120→40 Hz + noise).
+      // The ultimate gets the biggest boom.
+      case 'dash': this.tone(200, 0.25, 'sawtooth', 0.25, 0, 900); this.tone(120, 0.4, 'sine', 0.5, 0.25, 40); this.noise(0.3, 0.4, 500, 0.25); break;
+      case 'whirl': this.tone(200, 0.25, 'sawtooth', 0.25, 0, 900); this.tone(120, 0.4, 'sine', 0.5, 0.25, 40); this.noise(0.35, 0.45, 1200, 0.25); break;
+      case 'burst': this.tone(200, 0.25, 'sawtooth', 0.25, 0, 900); this.tone(120, 0.4, 'sine', 0.5, 0.25, 40); this.noise(0.25, 0.35, 1400, 0.25); break;
+      case 'ulti': this.tone(200, 0.3, 'sawtooth', 0.3, 0, 900); this.tone(120, 0.6, 'sine', 0.7, 0.3, 35); this.noise(0.7, 0.6, 400, 0.3); break;
       case 'die': this.tone(320, 0.4, 'sawtooth', 0.14, 0, 60); break;
       case 'portal': [392, 523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.14, i * 0.06)); break;
       case 'gate': this.tone(523, 0.3, 'triangle', 0.2); this.tone(784, 0.4, 'triangle', 0.2, 0.15); break;
@@ -434,8 +439,11 @@ const AudioSys = {
   },
   startMusic() {
     if (!this.ctx || this.musicTimer) return;
-    // Cheerful 16-step loop, C major pentatonic, 112 BPM. Melody + soft bass.
-    const mel = [523.25, 0, 659.25, 783.99, 0, 659.25, 587.33, 0, 523.25, 0, 587.33, 659.25, 783.99, 0, 1046.5, 0];
+    // Cheerful 16-step loop, C major pentatonic, 112 BPM. Melody + soft bass
+    // + a quiet harmony a (pentatonic) third above the melody. Only 2 rests
+    // per loop so the tune is always present, not wallpaper.
+    const mel = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 783.99, 0, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 1046.5, 0];
+    const harm = { 523.25: 659.25, 587.33: 783.99, 659.25: 880.0, 783.99: 1046.5, 880.0: 1046.5, 1046.5: 1318.5 };
     const bass = [130.81, 0, 0, 0, 110.0, 0, 0, 0, 87.31, 0, 0, 0, 98.0, 0, 0, 0];
     const stepDur = 60 / 112 / 2;
     this.musicTimer = setInterval(() => {
@@ -443,6 +451,8 @@ const AudioSys = {
       const i = this.step % 16;
       const m = mel[i], b = bass[i];
       if (m) this._musicNote(m, stepDur * 0.95, 'triangle', 0.5);
+      const h = harm[m];
+      if (h) this._musicNote(h, stepDur * 0.95, 'triangle', 0.22);
       if (b) this._musicNote(b, stepDur * 1.8, 'sine', 0.5);
       this.step++;
     }, stepDur * 1000);
@@ -723,7 +733,7 @@ function makeTree() {
     new THREE.MeshStandardMaterial({ color: 0x3cb371, roughness: 1 }));
   c2.position.y = 5.0;
   g.add(trunk, c1, c2);
-  g.userData.colliderR = CFG.collider.treeR; // solid trunk — the player must not walk through it
+  g.userData.colliderR = CFG.collider.treeR; // solid trunk + foliage cone (r 1.7 at head height) — the player stops before his body enters the foliage
   return g;
 }
 function makeFlower() {
@@ -814,7 +824,7 @@ function setPortalOpen(island, open) {
   }
 }
 
-function makeCrystalMesh() {
+function makeCrystalMesh(withBeacon = true) {
   // Real Crystal Shard GLB (loaded once, cloned per crystal — clone() shares
   // geometry/material, so 15 crystals cost one load). The GLB stands on y=0,
   // so the group origin is the shard's base; the glow sits at its center
@@ -831,9 +841,20 @@ function makeCrystalMesh() {
     g.add(core);
   }
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff9d2e, transparent: true, opacity: 0.85, depthWrite: false }));
-  glow.scale.set(3.2, 3.2, 1);
+  glow.scale.set(4.5, 4.5, 1);
   glow.position.y = 0.6;
   g.add(glow);
+  // Tall glowing beacon beam above uncollected crystals — visible across
+  // the island so crystals are findable. It is a child of the group, so it
+  // disappears with the crystal on pickup. Skill projectiles pass false
+  // (a flying shard must not drag a 12 m beam behind it).
+  if (withBeacon) {
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 12, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffc21c, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = 6;
+    g.add(beam);
+  }
   return g;
 }
 
@@ -855,6 +876,127 @@ function makeChestMesh() {
   g.add(base, lidPivot, band, lock);
   g.userData.lidPivot = lidPivot;
   return g;
+}
+
+/* ================================================================
+   TERRAIN FOLLOWING — the island top is rolling bumps (grass + rock
+   mounds), not a flat disc. Walking on a flat plane at walkY sinks
+   the warrior's feet into every bump and floats him over every dip.
+   Fix: a heightmap index built ONCE from the island GLB geometry
+   (local space — the geometry is shared by all 3 islands; only the
+   holder transform differs per island). Runtime queries convert
+   world->local, look up the grid cell, and interpolate Y
+   barycentrically from the top-surface triangle. The grid is indexed
+   by triangle, NOT by raycasting (298k faces — raycasting per
+   sample at load would be far too slow).
+   Only upward-facing triangles (normal.y > 0.2) are indexed — the top
+   surface, not the underside cone (verified from the GLB: top faces
+   have ny > 0, underside ny < 0). Pure functions (no THREE/DOM) so
+   the headless test can extract and run them against the real GLB.
+   ================================================================ */
+function buildTerrainIndex(positions, index) {
+  const cell = 0.01; // local units ≈ 2.0 m on Sunrise, 2.5 m on Crown
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i], z = positions[i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  const nx = Math.max(1, Math.ceil((maxX - minX) / cell));
+  const nz = Math.max(1, Math.ceil((maxZ - minZ) / cell));
+  const cells = new Array(nx * nz);
+  for (let i = 0; i < cells.length; i++) cells[i] = [];
+  const nTri = index ? (index.length / 3) | 0 : (positions.length / 9) | 0;
+  let indexed = 0;
+  for (let t = 0; t < nTri; t++) {
+    const a = index ? index[t * 3] : t * 3;
+    const b = index ? index[t * 3 + 1] : t * 3 + 1;
+    const c = index ? index[t * 3 + 2] : t * 3 + 2;
+    const ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
+    const bx = positions[b * 3], by = positions[b * 3 + 1], bz = positions[b * 3 + 2];
+    const cx = positions[c * 3], cy = positions[c * 3 + 1], cz = positions[c * 3 + 2];
+    // Upward-facing only (skip the underside cone + near-vertical walls):
+    // ny / |n| > 0.2, computed without a square root.
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const cnx = uy * vz - uz * vy, cny = uz * vx - ux * vz, cnz = ux * vy - uy * vx;
+    if (cny <= 0 || cny * cny <= 0.04 * (cnx * cnx + cny * cny + cnz * cnz)) continue;
+    const tminX = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+    const tmaxX = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+    const tminZ = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+    const tmaxZ = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+    let x0 = Math.floor((tminX - minX) / cell); if (x0 < 0) x0 = 0;
+    let x1 = Math.floor((tmaxX - minX) / cell); if (x1 > nx - 1) x1 = nx - 1;
+    let z0 = Math.floor((tminZ - minZ) / cell); if (z0 < 0) z0 = 0;
+    let z1 = Math.floor((tmaxZ - minZ) / cell); if (z1 > nz - 1) z1 = nz - 1;
+    for (let gz = z0; gz <= z1; gz++) {
+      const row = gz * nx;
+      for (let gx = x0; gx <= x1; gx++) cells[row + gx].push(t);
+    }
+    indexed++;
+  }
+  return { minX, minZ, cell, nx, nz, cells, positions, index, indexed, triangles: nTri };
+}
+
+// Local-space height query: max Y among upward triangles containing (lx, lz),
+// barycentrically interpolated. Returns null when no triangle contains the point.
+function terrainHeightLocal(t, lx, lz) {
+  const gx = Math.floor((lx - t.minX) / t.cell);
+  const gz = Math.floor((lz - t.minZ) / t.cell);
+  if (gx < 0 || gz < 0 || gx >= t.nx || gz >= t.nz) return null;
+  const cellTris = t.cells[gz * t.nx + gx];
+  const pos = t.positions, idx = t.index;
+  let best = null;
+  for (let k = 0; k < cellTris.length; k++) {
+    const tri = cellTris[k];
+    const a = idx ? idx[tri * 3] : tri * 3;
+    const b = idx ? idx[tri * 3 + 1] : tri * 3 + 1;
+    const c = idx ? idx[tri * 3 + 2] : tri * 3 + 2;
+    const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+    const bx = pos[b * 3], by = pos[b * 3 + 1], bz = pos[b * 3 + 2];
+    const cx = pos[c * 3], cy = pos[c * 3 + 1], cz = pos[c * 3 + 2];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((bz - cz) * (lx - cx) + (cx - bx) * (lz - cz)) / d;
+    const l2 = ((cz - az) * (lx - cx) + (ax - cx) * (lz - cz)) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+    const y = l1 * ay + l2 * by + l3 * cy;
+    if (best === null || y > best) best = y;
+  }
+  return best;
+}
+
+// World-space height query for an island. Converts world (x,z) to the
+// island's local coords (inverse of the holder transform: rotation about Y
+// + non-uniform scale + translation), looks up the local heightmap, and
+// converts local Y back to world Y. Returns null when the terrain index
+// is missing (placeholder island) or no triangle contains the point.
+function terrainHeightAt(island, x, z) {
+  const t = island.terrain;
+  if (!t || !t.index) return null;
+  const wx = x - island.center.x, wz = z - island.center.z;
+  const lx = (wx * t.cos - wz * t.sin) / t.s;
+  const lz = (wx * t.sin + wz * t.cos) / t.s;
+  const ly = terrainHeightLocal(t.index, lx, lz);
+  return ly === null ? null : island.center.y + ly * t.sy;
+}
+
+// Shared terrain index, built once from the real island GLB (or null when
+// the island fell back to the placeholder — then everything stays flat).
+let terrainIndex = null;
+function buildTerrainIndexFromModel() {
+  if (!modelLoaded.island || !models.island) return null;
+  let geo = null;
+  models.island.traverse((o) => { if (!geo && o.isMesh) geo = o.geometry; });
+  if (!geo || !geo.attributes || !geo.attributes.position) return null;
+  const pos = geo.attributes.position.array;
+  const idx = geo.index ? geo.index.array : null;
+  const t = buildTerrainIndex(pos, idx);
+  console.log('Terrain index built:', t.indexed + '/' + t.triangles + ' upward triangles, ' + t.nx + 'x' + t.nz + ' cells');
+  return t;
 }
 
 function buildIsland(cfg, index) {
@@ -881,11 +1023,36 @@ function buildIsland(cfg, index) {
   scene.add(holder);
   island.holder = holder;
 
+  // Terrain following for this island: the shared local heightmap plus
+  // this island's transform (rotation index*1.7, XZ scale, Y scale).
+  // terrainHeightAt() uses this to convert world (x,z) -> local (lx,lz).
+  const rot = index * 1.7;
+  island.terrain = terrainIndex ? {
+    cos: Math.cos(rot), sin: Math.sin(rot),
+    s: cfg.scale * CFG.islandStretch.x, sy: cfg.scale * CFG.islandStretch.y,
+    index: terrainIndex,
+  } : null;
+
+  // CENTRAL SPIRE COLLIDER — measured from the real island GLB
+  // (assets/island.glb, 167,553 verts): the rocky mound around the crystal
+  // spire is a solid mass to local r≈0.045 (rock +2 to +13 m above walkY)
+  // with 4 diagonal ridges to local r≈0.055-0.06 (+3 m). World radius =
+  // local r × scale × 2.5 (stretch). Capped at 11.1 m so the island spawn
+  // (12 m south of centre) stays clear on every island (11.1 + 0.6 player
+  // radius = 11.7 < 12). ALWAYS solid — the player must never walk into
+  // the central rock (Dell: the warrior was embedded in it). The thin
+  // diagonal ridge fins past the cap may still be grazed — see report.
+  island.spireR = Math.min(cfg.scale * CFG.islandStretch.x * CFG.collider.spireLocalR, CFG.collider.spireCap);
+  island.clearR = island.spireR + 2; // nothing spawns inside the mound + buffer
+  island.colliders.push({ x: island.center.x, z: island.center.z, r: island.spireR });
+
   // Props
   const propSpots = [];
   const addProp = (obj, minR, maxR) => {
     const p = randOnDisc(island.radius * 0.88, minR);
-    obj.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
+    // Sit on the terrain (rolling bumps), not on the flat walkY plane.
+    const gy = terrainHeightAt(island, island.center.x + p.x, island.center.z + p.z) ?? island.walkY;
+    obj.position.set(island.center.x + p.x, gy, island.center.z + p.z);
     obj.rotation.y = Math.random() * Math.PI * 2;
     scene.add(obj);
     propSpots.push(obj);
@@ -899,21 +1066,21 @@ function buildIsland(cfg, index) {
     return obj;
   };
   // Props — spread across the wide disc, kept clear of the central crystal
-  // spire (the GLB's spire is ~0.036 local half-width at the centre, which
-  // the 2.5x stretch fattens to ~7-9 m, so nothing spawns within 10 m)
-  for (let i = 0; i < 10; i++) addProp(makeTree(), 10, island.radius);
-  for (let i = 0; i < 24; i++) addProp(makeFlower(), 10, island.radius);
-  for (let i = 0; i < 5; i++) addProp(makeTorch(), 11, island.radius);
-  for (let i = 0; i < 8; i++) addProp(makeMushroom(), 10, island.radius);
-  for (let i = 0; i < 10; i++) addProp(makeRock(), 11, island.radius);
+  // spire (measured from the GLB: the mound is ~11 m half-width, so nothing
+  // spawns within island.clearR ≈ 13 m of the centre)
+  for (let i = 0; i < 10; i++) addProp(makeTree(), island.clearR, island.radius);
+  for (let i = 0; i < 24; i++) addProp(makeFlower(), island.clearR, island.radius);
+  for (let i = 0; i < 5; i++) addProp(makeTorch(), island.clearR, island.radius);
+  for (let i = 0; i < 8; i++) addProp(makeMushroom(), island.clearR, island.radius);
+  for (let i = 0; i < 10; i++) addProp(makeRock(), island.clearR, island.radius);
   island.torches = propSpots.filter(o => o.userData.flame);
 
   // Crystals (real GLB shard: group origin is the shard's base, so baseY
   // puts its center ~1.5 m above the ground — same presence as before)
   for (let i = 0; i < cfg.crystals; i++) {
-    const p = randOnDisc(island.radius - 3, 10);
+    const p = randOnDisc(island.radius - 3, island.clearR);
     const m = makeCrystalMesh();
-    const baseY = island.walkY + 0.9;
+    const baseY = (terrainHeightAt(island, island.center.x + p.x, island.center.z + p.z) ?? island.walkY) + 0.9;
     m.position.set(island.center.x + p.x, baseY, island.center.z + p.z);
     m.userData.baseY = baseY;
     m.userData.phase = Math.random() * Math.PI * 2;
@@ -923,18 +1090,24 @@ function buildIsland(cfg, index) {
 
   // Chests
   for (let i = 0; i < cfg.chests; i++) {
-    const p = randOnDisc(island.radius - 4, 12);
+    const p = randOnDisc(island.radius - 4, island.clearR);
     const m = makeChestMesh();
-    m.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
+    const cgy = terrainHeightAt(island, island.center.x + p.x, island.center.z + p.z) ?? island.walkY;
+    m.position.set(island.center.x + p.x, cgy, island.center.z + p.z);
     m.rotation.y = Math.random() * Math.PI * 2;
     scene.add(m);
     // Floating 📦 prompt — appears when the player is near, hidden once opened
     const prompt = new THREE.Sprite(new THREE.SpriteMaterial({ map: chestPromptTex, transparent: true, depthWrite: false }));
-    prompt.scale.set(1.6, 1.6, 1);
-    prompt.position.set(m.position.x, island.walkY + 2.4, m.position.z);
+    prompt.scale.set(2.2, 2.2, 1);
+    prompt.position.set(m.position.x, cgy + 2.4, m.position.z);
     prompt.visible = false;
     scene.add(prompt);
-    island.chests.push({ mesh: m, opened: false, openT: 0, prompt });
+    // Gold glow above unopened chests — visible across the island so chests are findable
+    const cglow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffd23e, transparent: true, opacity: 0.9, depthWrite: false }));
+    cglow.scale.set(2.6, 2.6, 1);
+    cglow.position.set(m.position.x, cgy + 2.6, m.position.z);
+    scene.add(cglow);
+    island.chests.push({ mesh: m, opened: false, openT: 0, prompt, glow: cglow, groundY: cgy });
   }
 
   // Portal (all but last island) — 6 m in from the rim, not 2.5 m: the GLB
@@ -942,7 +1115,10 @@ function buildIsland(cfg, index) {
   // which is what made the hero float above the gate steps in QA.
   if (index < CFG.islands.length - 1) {
     const portal = buildPortal(island);
-    const pp = new THREE.Vector3(island.center.x, island.walkY, island.center.z - (island.radius - 6));
+    // Gate sits on the terrain at the rim (the rim dips below walkY — the
+    // old flat placement floated the gate above the steps).
+    const gateGy = terrainHeightAt(island, island.center.x, island.center.z - (island.radius - 6)) ?? island.walkY;
+    const pp = new THREE.Vector3(island.center.x, gateGy, island.center.z - (island.radius - 6));
     portal.position.copy(pp);
     scene.add(portal);
     island.portal = portal;
@@ -958,14 +1134,19 @@ function buildIsland(cfg, index) {
     );
   }
 
-  // Spawn 12 m south of centre — clear of the central crystal spire,
-  // which the 2.5x stretch fattens to ~7-9 m half-width
-  island.spawn = new THREE.Vector3(island.center.x, island.walkY, island.center.z + 12);
+  // Spawn 12 m south of centre — clear of the central crystal spire
+  // (measured mound radius ≈ 11 m, capped collider 11.1 m + 0.6 player
+  // radius = 11.7 m < 12 m, so the spawn point is never inside the collider).
+  // The spawn sits on the terrain, not on the flat walkY plane.
+  island.spawn = new THREE.Vector3(island.center.x,
+    terrainHeightAt(island, island.center.x, island.center.z + 12) ?? island.walkY,
+    island.center.z + 12);
   world.islands.push(island);
   return island;
 }
 
 function buildWorld() {
+  terrainIndex = buildTerrainIndexFromModel(); // shared heightmap (null = placeholder island, flat)
   CFG.islands.forEach((cfg, i) => buildIsland(cfg, i));
 }
 
@@ -982,7 +1163,7 @@ const state = {
   shakeT: 0, shakeDur: 0, shakeAmp: 0,
   camYaw: 0, camPitch: 0.32,
   dashT: 0, dashDir: null, dashHit: null,
-  spinT: 0, bannerTimer: null, gateMsgT: 0,
+  spinT: 0, bannerTimer: null, gateMsgT: 0, dead: false,
   bossActive: false,
 };
 
@@ -1046,7 +1227,7 @@ const warriorBones = {};
 const warriorBaseQuat = {};
 let warriorHipsBaseY = 0;
 let walkBlend = 0;   // 0 = idle, 1 = full walk — ramps over ~0.15 s
-let slashAnimT = 0;  // >0 while a slash swing is playing (0.45 s)
+let slashAnimT = 0;  // >0 while a slash swing is playing (0.6 s)
 const _dq = new THREE.Quaternion();
 const _axisZ = new THREE.Vector3(0, 0, 1);
 
@@ -1075,7 +1256,7 @@ function poseBone(key, angle) {
   b.quaternion.copy(warriorBaseQuat[key]).multiply(_dq.setFromAxisAngle(_axisZ, angle));
 }
 
-function triggerSlashAnim() { slashAnimT = 0.45; }
+function triggerSlashAnim() { slashAnimT = 0.6; }
 
 function updateWarriorAnim(dt) {
   // No bones (placeholder model if the GLB failed) — keep the old whole-model bob.
@@ -1105,30 +1286,32 @@ function updateWarriorAnim(dt) {
   const spineLean = -0.08 * w;
   const hipsBob = 0.05 * w * Math.abs(s);
 
-  // IDLE — gentle breathing as the walk blend fades out.
+  // IDLE — stronger breathing as the walk blend fades out (must read at a glance).
   const idle = 1 - w;
   const br = Math.sin(t * 1.8);
-  const spineBreath = 0.03 * idle * br;
-  const spine1Breath = 0.03 * idle * Math.sin(t * 1.8 + 0.5);
+  const spineBreath = 0.05 * idle * br;
+  const spine1Breath = 0.05 * idle * Math.sin(t * 1.8 + 0.5);
   const hipsBreath = 0.02 * idle * Math.sin(t * 1.8 + 0.3);
+  const lShoulderBreath = 0.04 * idle * Math.sin(t * 1.8 + 0.2);
+  const rShoulderBreath = 0.04 * idle * Math.sin(t * 1.8 + 0.7);
 
-  // SLASH (0.45 s) — windup: right arm rises overhead; sweep: arm chops
+  // SLASH (0.6 s) — windup: right arm rises high overhead; sweep: arm chops
   // down across the body, left arm braces, spine twists with the swing.
   let slashRArm = 0, slashRShoulder = 0, slashLArm = 0, slashSpine = 0, slashRFore = 0;
   if (slashAnimT > 0) {
     slashAnimT -= dt;
-    const k = 1 - Math.max(0, slashAnimT) / 0.45;
+    const k = 1 - Math.max(0, slashAnimT) / 0.6;
     if (k < 0.33) {
       const u = k / 0.33;
-      slashRArm = -2.2 * u;
-      slashRShoulder = 0.6 * u;
+      slashRArm = -2.6 * u;
+      slashRShoulder = 0.7 * u;
       slashLArm = 0.3 * u;
       slashSpine = 0.12 * u;
     } else {
       const u = (k - 0.33) / 0.67;
       const e = u * u * (3 - 2 * u);
-      slashRArm = -2.2 + 3.0 * e;      // -2.2 (overhead) -> +0.8 (swept down across)
-      slashRShoulder = 0.6 - 0.9 * e;
+      slashRArm = -2.6 + 3.6 * e;      // -2.6 (overhead) -> +1.0 (swept down across)
+      slashRShoulder = 0.7 - 1.0 * e;
       slashLArm = 0.3 - 0.5 * e;
       slashSpine = 0.12 - 0.24 * e;
       slashRFore = 0.5 * Math.sin(u * Math.PI); // forearm snap mid-swing
@@ -1142,7 +1325,8 @@ function updateWarriorAnim(dt) {
   poseBone('rLeg', rKnee);
   poseBone('lArm', lArmWalk + slashLArm);
   poseBone('rArm', rArmWalk + slashRArm);
-  poseBone('rShoulder', slashRShoulder);
+  poseBone('lShoulder', lShoulderBreath);
+  poseBone('rShoulder', slashRShoulder + rShoulderBreath);
   poseBone('rForeArm', slashRFore);
   poseBone('spine', spineLean + spineBreath + slashSpine);
   poseBone('spine1', spine1Breath);
@@ -1174,8 +1358,10 @@ function spawnMonster(island, type, index) {
   const barH = cfg.scale * 1.15 + 0.9;
   const hpBar = makeHpBar(type === 'dragon' ? 3.2 : 1.7, barH);
   outer.add(hpBar);
-  const p = randOnDisc(island.radius - 5, 12);
-  outer.position.set(island.center.x + p.x, island.walkY, island.center.z + p.z);
+  const p = randOnDisc(island.radius - 5, island.clearR);
+  outer.position.set(island.center.x + p.x,
+    terrainHeightAt(island, island.center.x + p.x, island.center.z + p.z) ?? island.walkY,
+    island.center.z + p.z);
   scene.add(outer);
   const m = {
     type, cfg, outer, inner, hpBar, island,
@@ -1227,6 +1413,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+// Unlock the AudioContext on the first user gesture anywhere (in case the
+// START click didn't unlock it) — music/SFX stay silent until then.
+const unlockAudio = () => { AudioSys.init(); AudioSys.resume(); };
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
 
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing') return;
@@ -1304,17 +1496,20 @@ function doJump() {
    and run it. gateLocked = this island's gate is still locked.
    ================================================================ */
 function resolveCollisions(pos, colliders, playerR, gateLocked) {
+  let lockedBlocked = false; // true if the locked portal plane pushed the player back
   for (const c of colliders) {
     if (c.lockedOnly && !gateLocked) continue;
     const minD = c.r + playerR;
     let dx = pos.x - c.x, dz = pos.z - c.z;
     const d = Math.hypot(dx, dz);
     if (d >= minD) continue;
+    if (c.lockedOnly && gateLocked) lockedBlocked = true;
     if (d < 0.001) { pos.x = c.x + minD; pos.z = c.z; continue; } // dead centre: push +x
     const push = minD - d;
     pos.x += dx / d * push;
     pos.z += dz / d * push;
   }
+  return lockedBlocked;
 }
 
 function updatePlayer(dt) {
@@ -1373,13 +1568,6 @@ function updatePlayer(dt) {
     player.moving = false;
   }
 
-  // Gravity / jump
-  if (!player.onGround) {
-    player.vy -= CFG.player.gravity * dt;
-    player.pos.y += player.vy * dt;
-    if (player.pos.y <= island.walkY) { player.pos.y = island.walkY; player.vy = 0; player.onGround = true; }
-  }
-
   // Stay on the island disc
   const dx = player.pos.x - island.center.x, dz = player.pos.z - island.center.z;
   const d = Math.hypot(dx, dz);
@@ -1389,12 +1577,44 @@ function updatePlayer(dt) {
     player.pos.z = island.center.z + dz / d * maxR;
   }
 
-  // Solid collision: gate pillars / locked portal / big trees / boulders.
-  // Runs after movement AND the dash, so Flame Dash stops at solid geometry
-  // instead of passing through it (dash step max 1.3 m < smallest blocked
-  // diameter 2.6 m, so it cannot tunnel through in one frame).
-  resolveCollisions(player.pos, island.colliders, CFG.player.radius,
+  // Solid collision: gate pillars / locked portal / big trees / boulders /
+  // central spire. Runs after movement AND the dash, so Flame Dash stops
+  // at solid geometry instead of passing through it (dash step max 1.3 m <
+  // smallest blocked diameter 2.6 m, so it cannot tunnel through in one frame).
+  const blockedByGate = resolveCollisions(player.pos, island.colliders, CFG.player.radius,
     island.portal ? !island.portalOpen : false);
+  // Locked-gate feedback: the player was just pushed back by the locked
+  // portal plane — show the banner (throttled). This fires exactly when the
+  // player is blocked, unlike the distance check below (kept as backup).
+  if (blockedByGate && island.portal && !island.portalOpen && performance.now() - state.gateMsgT > 3000) {
+    state.gateMsgT = performance.now();
+    showBanner('🔒 GATE LOCKED!', `Collect all crystals on this island first (${island.crystalsGot}/${island.crystalsTotal})`);
+    AudioSys.sfx('deny');
+  }
+
+  // Ground: follow the island terrain (rolling bumps), not a flat plane.
+  // Computed AFTER collision, so a dash into the mound can't spike the
+  // player's Y before the collider pushes them back out. terrainHeightAt
+  // returns null off the mesh (rim gaps) -> fall back to walkY.
+  const groundY = terrainHeightAt(island, player.pos.x, player.pos.z) ?? island.walkY;
+  // Gravity / jump — land on the terrain, not on flat walkY.
+  if (!player.onGround) {
+    player.vy -= CFG.player.gravity * dt;
+    player.pos.y += player.vy * dt;
+    if (player.pos.y <= groundY) { player.pos.y = groundY; player.vy = 0; player.onGround = true; }
+  } else {
+    // Walk the bumps: glide the feet onto the terrain (fast lerp, no snap).
+    // But a rock ledge/step (the terrain can jump 2.6 m in one step, e.g.
+    // the rock spike at local (0.08, 0.1)) is NOT a smooth bump — a lerp
+    // would leave the feet buried in the rock for ~0.2 s, so snap onto
+    // (or off) any step taller than 0.5 m. Smooth ground always lerps.
+    const dy = groundY - player.pos.y;
+    if (Math.abs(dy) > 0.5) player.pos.y = groundY;
+    else {
+      player.pos.y += dy * Math.min(1, dt * 20);
+      if (Math.abs(dy) < 0.02) player.pos.y = groundY;
+    }
+  }
 
   // Spin (whirlwind) visual
   if (state.spinT > 0) {
@@ -1409,8 +1629,25 @@ function updatePlayer(dt) {
   player.outer.position.copy(player.pos);
   player.outer.rotation.y = player.yaw;
 
-  // Camera: third person, behind + above, smooth
-  const camDist = 8.2, cp = state.camPitch;
+  // Camera: third person, behind + above, smooth. Shorten the camera
+  // distance when a solid object (tree foliage / rock / gate pillar) sits
+  // between the camera and the player, so foliage never fills the screen
+  // and hides the warrior. The camera ray is checked in 2D (the foliage
+  // band covers the camera's height); the closest blocking collider wins.
+  let camDist = 8.2;
+  const cp = state.camPitch;
+  const gateLockedCam = island.portal ? !island.portalOpen : false;
+  {
+    const dx = Math.sin(state.camYaw), dz = Math.cos(state.camYaw); // player -> camera (horizontal)
+    for (const c of island.colliders) {
+      if (c.lockedOnly && !gateLockedCam) continue; // an open gate is not solid
+      const relX = c.x - player.pos.x, relZ = c.z - player.pos.z;
+      const along = relX * dx + relZ * dz;
+      if (along <= 0.5 || along >= camDist) continue;
+      const perp = Math.abs(relX * dz - relZ * dx);
+      if (perp < c.r + 1.0) camDist = Math.min(camDist, Math.max(3.2, along - c.r - 0.5));
+    }
+  }
   const cx = player.pos.x + Math.sin(state.camYaw) * Math.cos(cp) * camDist;
   const cz = player.pos.z + Math.cos(state.camYaw) * Math.cos(cp) * camDist;
   const cy2 = player.pos.y + 2.0 + Math.sin(cp) * camDist;
@@ -1505,9 +1742,10 @@ function updateParticles(dt) {
   }
 }
 
-// Slash arc visual (reused mesh)
+// Slash arc visual (reused mesh) — big bright gold arc, 0.6 s, on every
+// sword attack and every skill so the swing is unmistakable.
 const slashArc = new THREE.Mesh(
-  new THREE.RingGeometry(1.1, 2.6, 24, 1, -0.9, 1.8),
+  new THREE.RingGeometry(1.4, 3.4, 24, 1, -0.9, 1.8),
   new THREE.MeshBasicMaterial({ color: 0xffe259, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
 );
 slashArc.rotation.x = -Math.PI / 2;
@@ -1519,7 +1757,9 @@ function showSlash(color) {
   slashArc.position.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
   slashArc.rotation.z = -player.yaw + Math.PI / 2;
   slashArc.visible = true;
-  slashT = 0.18;
+  slashT = 0.6;
+  // Gold spark burst along the swing path, so the slash reads even at a glance.
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.8, 1.4, Math.cos(player.yaw) * 1.8)), 0xffe259, 10, 5, 0.4, 1.2);
 }
 // Fire cone for Flame Dash (reused mesh)
 const fireCone = new THREE.Mesh(
@@ -1627,7 +1867,7 @@ function normalAttack() {
   if (state.mode !== 'playing' || player.cd.attack > 0) return;
   player.cd.attack = CFG.player.attackCooldown;
   faceNearestEnemy(8);
-  showSlash(player.weapon.color);
+  showSlash(0xffe259); // bright gold arc on every sword attack
   triggerSlashAnim(); // procedural bone slash — arm + sword visibly swing
   AudioSys.sfx('slash');
   const dmg = CFG.player.baseAttack * player.weapon.attackMul;
@@ -1652,6 +1892,7 @@ function useSkill(key) {
     state.dashT = 0.28;
     state.dashDir = { x: Math.sin(player.yaw), z: Math.cos(player.yaw) };
     state.dashHit = new Set();
+    showSlash(0xffb300); // gold-orange arc on the dash
     fireCone.position.set(player.pos.x, player.pos.y + 1.3, player.pos.z);
     fireCone.rotation.z = -player.yaw;
     fireCone.visible = true; fireCone.material.opacity = 0.85; fireConeT = 0.3;
@@ -1668,12 +1909,13 @@ function useSkill(key) {
     }
     spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x7dff9e, 14, 4, 0.5, 1.3);
   } else if (key === 'f') {
-    // Crystal Burst projectile
+    // Crystal Burst projectile (no beacon beam — a flying shard must not drag one)
     const dir = new THREE.Vector3(Math.sin(player.yaw), 0.12, Math.cos(player.yaw)).normalize();
-    const mesh = makeCrystalMesh();
+    const mesh = makeCrystalMesh(false);
     mesh.scale.setScalar(0.9);
     mesh.position.copy(player.pos).add(new THREE.Vector3(0, 1.6, 0));
     scene.add(mesh);
+    showSlash(0x9be7ff); // ice-white arc on the crystal burst
     world.projectiles.push({ mesh, vel: dir.multiplyScalar(24), life: 1.3, dmg: sk.damage * player.weapon.attackMul });
     AudioSys.sfx('burst');
   } else if (key === 'v') {
@@ -1686,6 +1928,7 @@ function useSkill(key) {
     }
     skyBeam.position.set(player.pos.x, player.pos.y + 30, player.pos.z);
     skyBeam.visible = true; skyBeam.material.opacity = 0.85; skyBeamT = 0.6;
+    showSlash(0xffe259); // gold arc on the ultimate
     shockRing.position.set(player.pos.x, player.pos.y + 0.25, player.pos.z);
     shockRing.visible = true; shockRing.material.opacity = 0.9; shockT = 0.7;
     state.shakeT = 0.6; state.shakeDur = 0.6; state.shakeAmp = 0.55;
@@ -1728,7 +1971,7 @@ function updateProjectiles(dt) {
    MONSTER AI
    ================================================================ */
 function hurtPlayer(dmg) {
-  if (player.invulnT > 0 || state.mode !== 'playing') return;
+  if (player.invulnT > 0 || state.mode !== 'playing' || state.dead) return;
   player.hp = Math.max(0, player.hp - dmg);
   player.invulnT = 0.6;
   player.lastDamageT = performance.now(); // HP regen clock restarts on every hit
@@ -1740,15 +1983,25 @@ function hurtPlayer(dmg) {
 }
 
 function onPlayerDown() {
+  if (state.dead) return; // already down — never stack respawn timers
+  state.dead = true;
   const isl = currentIsland();
   showBanner('💀 YOU WERE DEFEATED!', 'Respawning at ' + isl.cfg.name + '…');
   AudioSys.sfx('die');
   setTimeout(() => {
     player.hp = player.maxHp;
+    // Respawn at the island spawn point (12 m south of centre). The old
+    // code did this too, but with no invulnerability a monster camped at
+    // the spawn could hit the player within seconds of respawning.
     player.pos.copy(isl.spawn);
     player.vy = 0; player.onGround = true;
+    player.invulnT = 2; // 2 s invulnerability after respawn (no spawn-camping)
     player.outer.position.copy(player.pos);
     camera.position.set(player.pos.x, player.pos.y + 6, player.pos.z + 10);
+    // Clear the defeat banner immediately on respawn (it used to linger).
+    clearTimeout(bannerTimer);
+    el.banner.classList.remove('show'); el.bannerSub.classList.remove('show');
+    state.dead = false;
     updateHUD();
   }, 1200);
 }
@@ -1800,7 +2053,8 @@ function updateMonsters(dt) {
     const id = Math.hypot(ix, iz);
     const maxR = m.island.radius - 1;
     if (id > maxR) { mp.x = m.island.center.x + ix / id * maxR; mp.z = m.island.center.z + iz / id * maxR; }
-    mp.y = m.island.walkY;
+    // Monsters walk the terrain too (same height query as the player).
+    mp.y = terrainHeightAt(m.island, mp.x, mp.z) ?? m.island.walkY;
     // Separation (never pile onto the player / each other)
     for (const o of isl.monsters) {
       if (o === m || !o.alive) continue;
@@ -1850,6 +2104,7 @@ function collectCrystal(island, c) {
 function openChest(c) {
   c.opened = true;
   if (c.prompt) c.prompt.visible = false;
+  if (c.glow) c.glow.visible = false;
   AudioSys.sfx('chest');
   const giveCrystals = Math.random() < 0.5;
   if (giveCrystals) {
@@ -1951,10 +2206,14 @@ function openShop() {
   el.shopMsg.textContent = '';
   buildShop();
   el.shop.classList.remove('hidden');
+  // Hide the bottom skill bar while the shop is open — the F/V icons sit
+  // over the shop panel's CLOSE row otherwise.
+  el.skillBar.style.display = 'none';
 }
 function closeShop() {
   if (state.mode !== 'shop') return;
   el.shop.classList.add('hidden');
+  el.skillBar.style.display = '';
   state.mode = 'playing';
 }
 
@@ -2147,7 +2406,7 @@ function animate() {
       tr.userData.flame.scale.set(1.6 * f, 2.2 * f, 1);
     }
     for (const c of isl.chests) {
-      if (c.prompt && c.prompt.visible) c.prompt.position.y = isl.walkY + 2.4 + Math.sin(t * 2 + c.mesh.position.x) * 0.15;
+      if (c.prompt && c.prompt.visible) c.prompt.position.y = c.groundY + 2.4 + Math.sin(t * 2 + c.mesh.position.x) * 0.15;
     }
   }
   for (const c of clouds) {
@@ -2159,8 +2418,8 @@ function animate() {
   // Timed visuals
   if (slashT > 0) {
     slashT -= dt;
-    slashArc.material.opacity = Math.max(0, slashT / 0.18) * 0.9;
-    slashArc.scale.setScalar(1 + (0.18 - slashT) * 2.2);
+    slashArc.material.opacity = Math.max(0, slashT / 0.6) * 1.0;
+    slashArc.scale.setScalar(1 + (0.6 - slashT) * 2.2);
     if (slashT <= 0) slashArc.visible = false;
   }
   if (fireConeT > 0) {

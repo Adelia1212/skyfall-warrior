@@ -468,6 +468,27 @@ el.statCrystalsTotal.textContent = CFG.islands.reduce((s, i) => s + i.crystals, 
    ================================================================ */
 const AudioSys = {
   ctx: null, master: null, musicGain: null, muted: false, musicTimer: null, step: 0,
+  // REAL character voice clips (Dell: the floating text is not a voice —
+  // the voice must be real audio). TTS-recorded "HAH!" + "Ha ha ha ha!"
+  // in assets/grunt.mp3 and assets/laugh.mp3, decoded into buffers at
+  // game start and played through the same master gain. The synthesized
+  // vocal() stays as a fallback if a clip fails to load.
+  voice: {},
+  loadVoice(name, url) {
+    if (!this.ctx || this.voice[name]) return;
+    fetch(url).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b))
+      .then(buf => { this.voice[name] = buf; })
+      .catch(e => console.warn('Voice clip failed to load', name, e));
+  },
+  playVoice(name, vol = 1.0) {
+    const buf = this.voice[name];
+    if (!this.ctx || this.muted || !buf) return false;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(this.master);
+    src.start();
+    return true;
+  },
   init() {
     if (this.ctx) return;
     try {
@@ -538,19 +559,18 @@ const AudioSys = {
       // for the air-cutting swish, plus high inharmonic partials for the
       // steel ring, and a low thump for weight.
       case 'slash': this.noise(0.28, 0.9, 6000, 0, 1200); this.tone(5200, 0.09, 'sine', 0.12); this.tone(7400, 0.06, 'sine', 0.08); this.tone(160, 0.15, 'sine', 0.25, 0, 70); break;
-      // Warrior grunt — the CHARACTER's voice on every sword swing (Dell:
-      // the attack had no sound from the character, and he later said the
-      // voice was "never made" — he never heard it). LOUD and LONG now:
-      // a rough vocal "HAH!" through a formant filter, vol 1.0, 0.25 s,
-      // so it cuts through the music on any speaker. A floating "HAH!"
-      // text above the warrior makes the voice VISIBLE too.
-      case 'grunt': this.vocal(180, 0.25, 1.0, 850, 95); this.noise(0.15, 0.35, 900); break;
+      // Warrior grunt — the CHARACTER's REAL voice on every sword swing
+      // (Dell: the floating text is not a voice — it must be real audio).
+      // Plays the recorded "HAH!" clip (assets/grunt.mp3); the
+      // synthesized vocal() is only a fallback if the clip hasn't loaded.
+      case 'grunt': if (!this.playVoice('grunt', 1.0)) { this.vocal(180, 0.25, 1.0, 850, 95); this.noise(0.15, 0.35, 900); } break;
       // Skill yell — louder, longer battle cry for Q/E/F/V.
       case 'yell': this.vocal(230, 0.35, 1.0, 1000, 130); this.vocal(460, 0.25, 0.35, 1200, 220); this.noise(0.2, 0.35, 1200); break;
-      // Victory laugh — "Ha ha ha ha!" after killing a monster (Dell).
-      // Four short chuckles, descending pitch, formant up high so it
-      // reads as a laugh, not a grunt. LOUD (vol 0.9).
-      case 'laugh': this.vocal(300, 0.13, 0.9, 1100, 190, 0); this.vocal(280, 0.13, 0.9, 1100, 180, 0.15); this.vocal(260, 0.13, 0.9, 1050, 170, 0.3); this.vocal(240, 0.2, 0.9, 1000, 150, 0.45); break;
+      // Victory laugh — the CHARACTER's REAL laugh after killing a monster
+      // (Dell). Plays the recorded "Ha ha ha ha!" clip (assets/laugh.mp3);
+      // the synthesized chuckles are only a fallback if the clip hasn't
+      // loaded.
+      case 'laugh': if (!this.playVoice('laugh', 1.0)) { this.vocal(300, 0.13, 0.9, 1100, 190, 0); this.vocal(280, 0.13, 0.9, 1100, 180, 0.15); this.vocal(260, 0.13, 0.9, 1050, 170, 0.3); this.vocal(240, 0.2, 0.9, 1000, 150, 0.45); } break;
       // Monster growl — low rough roar when a monster strikes.
       case 'growl': this.tone(65, 0.4, 'sawtooth', 0.5, 0, 45); this.tone(98, 0.4, 'sawtooth', 0.3, 0, 60); this.noise(0.35, 0.3, 300); break;
       // Sword HIT on a monster — metallic "shing/clang", NOT a dull "tuk"
@@ -2991,6 +3011,10 @@ function startGame() {
   try { localStorage.setItem('skyfall-nick', state.nick); } catch (e) {}
   el.btnStart.blur(); el.nickInput.blur();   // so Space won't re-click START mid-game
   AudioSys.init(); AudioSys.resume(); AudioSys.startMusic();
+  // Load the real character voice clips ("HAH!" + laugh) so they are
+  // decoded and ready before the first swing/kill.
+  AudioSys.loadVoice('grunt', 'assets/grunt.mp3');
+  AudioSys.loadVoice('laugh', 'assets/laugh.mp3');
   el.title.classList.add('hidden');
   el.hud.style.display = 'block';
   if (isTouch) el.touchUi.style.display = 'block';

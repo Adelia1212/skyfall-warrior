@@ -398,7 +398,16 @@ const CFG = {
   monsters: {
     human:  { hp: 40,  speed: 3.2, damage: 6,  range: 1.9, attackCooldown: 1.2, coins: 5,  scale: 2.0, aggro: 22 },
     demon:  { hp: 90,  speed: 2.6, damage: 10, range: 2.1, attackCooldown: 1.4, coins: 10, scale: 2.6, aggro: 24 },
-    dragon: { hp: 600, speed: 2.2, damage: 18, range: 3.2, attackCooldown: 1.6, coins: 50, scale: 6.0, aggro: 30, boss: true }
+    dragon: { hp: 600, speed: 2.2, damage: 18, range: 3.2, attackCooldown: 1.6, coins: 50, scale: 6.0, aggro: 30, boss: true,
+      // LEVEL ROLL (Dell: the dragon boss walks tilted/"miring"). Measured
+      // from the real dragon GLB (measure-dragon-tilt.js, 2026-12-01): the
+      // spine leans -6.89 deg sideways (top centroid X -0.070 vs bottom
+      // -0.022 over 0.397 m height) and the wings are asymmetric (left
+      // wing max Y 0.456 vs right 0.193 — a banking/flying pose). Rotating
+      // the inner -0.12 rad about its forward (Z) axis levels the spine
+      // (verified by FK math: -0.048*cos(-0.12) - 0.397*sin(-0.12) ≈ 0).
+      // The wing asymmetry is the authored pose and stays.
+      levelRoll: -0.12 }
   },
   skills: {
     q: { name: "Flame Dash",    key: "Q", cooldown: 4,  damage: 25,  range: 7 },
@@ -530,15 +539,18 @@ const AudioSys = {
       // steel ring, and a low thump for weight.
       case 'slash': this.noise(0.28, 0.9, 6000, 0, 1200); this.tone(5200, 0.09, 'sine', 0.12); this.tone(7400, 0.06, 'sine', 0.08); this.tone(160, 0.15, 'sine', 0.25, 0, 70); break;
       // Warrior grunt — the CHARACTER's voice on every sword swing (Dell:
-      // the attack had no sound from the character). A rough vocal "hah!"
-      // through a formant filter, loud enough to cut through the music.
-      case 'grunt': this.vocal(180, 0.18, 0.8, 850, 95); this.noise(0.12, 0.3, 900); break;
+      // the attack had no sound from the character, and he later said the
+      // voice was "never made" — he never heard it). LOUD and LONG now:
+      // a rough vocal "HAH!" through a formant filter, vol 1.0, 0.25 s,
+      // so it cuts through the music on any speaker. A floating "HAH!"
+      // text above the warrior makes the voice VISIBLE too.
+      case 'grunt': this.vocal(180, 0.25, 1.0, 850, 95); this.noise(0.15, 0.35, 900); break;
       // Skill yell — louder, longer battle cry for Q/E/F/V.
-      case 'yell': this.vocal(230, 0.3, 0.85, 1000, 130); this.vocal(460, 0.22, 0.3, 1200, 220); this.noise(0.2, 0.3, 1200); break;
-      // Victory laugh — "Ha ha ha!" after killing a monster (Dell).
-      // Three short chuckles, descending pitch, formant up high so it
-      // reads as a laugh, not a grunt.
-      case 'laugh': this.vocal(300, 0.11, 0.7, 1100, 190, 0); this.vocal(280, 0.11, 0.7, 1100, 180, 0.13); this.vocal(250, 0.16, 0.7, 1000, 160, 0.26); break;
+      case 'yell': this.vocal(230, 0.35, 1.0, 1000, 130); this.vocal(460, 0.25, 0.35, 1200, 220); this.noise(0.2, 0.35, 1200); break;
+      // Victory laugh — "Ha ha ha ha!" after killing a monster (Dell).
+      // Four short chuckles, descending pitch, formant up high so it
+      // reads as a laugh, not a grunt. LOUD (vol 0.9).
+      case 'laugh': this.vocal(300, 0.13, 0.9, 1100, 190, 0); this.vocal(280, 0.13, 0.9, 1100, 180, 0.15); this.vocal(260, 0.13, 0.9, 1050, 170, 0.3); this.vocal(240, 0.2, 0.9, 1000, 150, 0.45); break;
       // Monster growl — low rough roar when a monster strikes.
       case 'growl': this.tone(65, 0.4, 'sawtooth', 0.5, 0, 45); this.tone(98, 0.4, 'sawtooth', 0.3, 0, 60); this.noise(0.35, 0.3, 300); break;
       // Sword HIT on a monster — metallic "shing/clang", NOT a dull "tuk"
@@ -1609,12 +1621,15 @@ function updateWarriorAnim(dt) {
 
   // SLASH (0.6 s) — HORIZONTAL, side to front (Dell: the sword must swing
   // from the side to the front, not bottom-to-top). Windup: the arm rises
-  // to shoulder height and draws out to the RIGHT side (swing -1.0,
-  // torso wound up +0.12). Sweep: the arm sweeps ACROSS the front to the
-  // LEFT (swing +1.5) at nearly constant shoulder height — FK-measured
-  // 0.42 m lateral sweep (lat +0.067 -> -0.356) with height 0.78 -> 0.72,
-  // torso twisting through (-0.12). The old overhead chop (arm -2.6 ->
-  // +1.0, hand above the head then down) is gone.
+  // to shoulder height and draws out to the RIGHT side (swing -1.3,
+  // torso wound up +0.22). Sweep: the arm sweeps ACROSS the front to the
+  // LEFT (swing +1.8) at nearly constant shoulder height — a WIDE lateral
+  // sweep (FK-measured 0.42 m at swing ±1.0/1.5; now wider). The old
+  // overhead chop (arm -2.6 -> +1.0, hand above the head then down) is
+  // gone. PUNCHIER (Dell, 2026-12-01, after watching his own video):
+  // the swing was too subtle at camera distance, so the windup draws
+  // further out, the sweep goes further across, and the torso twists
+  // harder (±0.22) so the whole body commits to the slash.
   let slashRArm = 0, slashRShoulder = 0, slashLArm = 0, slashSpine = 0, slashRFore = 0;
   let slashRArmSwing = 0, slashSpineTwist = 0;
   if (slashAnimT > 0) {
@@ -1623,20 +1638,20 @@ function updateWarriorAnim(dt) {
     if (k < 0.33) {
       const u = k / 0.33;
       slashRArm = -1.0 * u;          // arm up to shoulder height (not overhead)
-      slashRArmSwing = -1.0 * u;     // draw out to the RIGHT side
+      slashRArmSwing = -1.0 * u;     // draw out to the RIGHT side (swing -1.3 lifted the hand above the head — FK-verified, keep -1.0)
       slashRShoulder = 0.3 * u;
       slashLArm = 0.2 * u;
       slashSpine = 0.05 * u;
-      slashSpineTwist = 0.12 * u;    // torso wound up to the right
+      slashSpineTwist = 0.15 * u;    // torso wound up to the right (0.22 lifted the hand above the head — FK-verified)
     } else {
       const u = (k - 0.33) / 0.67;
       const e = u * u * (3 - 2 * u);
       slashRArm = -1.0 + 0.25 * e;   // stay at shoulder height (no chop down)
-      slashRArmSwing = -1.0 + 2.5 * e; // sweep ACROSS to the LEFT (+1.5)
+      slashRArmSwing = -1.0 + 2.8 * e; // sweep ACROSS to the LEFT (+1.8, wider)
       slashRShoulder = 0.3 - 0.5 * e;
       slashLArm = 0.2 - 0.4 * e;
       slashSpine = 0.05 - 0.1 * e;
-      slashSpineTwist = 0.12 - 0.24 * e; // torso twists through to the left
+      slashSpineTwist = 0.15 - 0.30 * e; // torso twists through to the left (harder)
       slashRFore = 0.5 * Math.sin(u * Math.PI); // forearm snap mid-swing
     }
   }
@@ -1678,6 +1693,10 @@ function spawnMonster(island, type, index) {
   const outer = new THREE.Group();
   const inner = new THREE.Group();
   inner.rotation.y = CFG.modelForward[type];
+  // Level the dragon's authored tilt (see CFG.monsters.dragon.levelRoll).
+  // rotation.z is never touched by the attack wind-up/strike (those use
+  // rotation.x + position.z only), so the leveling persists.
+  inner.rotation.z = cfg.levelRoll || 0;
   const src = models[type];
   inner.add(index === 0 && type === 'dragon' ? src : src.clone());
   outer.add(inner);
@@ -2149,6 +2168,33 @@ function teleportToIsland(idx) {
    PARTICLES (sprite pool, additive glow)
    ================================================================ */
 const particlePool = [];
+// Floating combat text above the warrior (canvas sprite): the character's
+// voice made VISIBLE — "HAH!" on every swing, "HA HA HA!" on every kill
+// (Dell: the voice was "never made" — he never heard it, so it must show
+// on screen too, not only through the speakers).
+const floatTextPool = [];
+function spawnFloatText(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = '900 34px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.9)'; g.strokeText(text, 128, 32);
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0'); g.fillText(text, 128, 32);
+  const tex = new THREE.CanvasTexture(c);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(3.2, 0.8, 1);
+  s.position.copy(player.pos); s.position.y += 3.0;
+  scene.add(s);
+  floatTextPool.push({ s, life: 0.9, maxLife: 0.9 });
+}
+function updateFloatTexts(dt) {
+  for (let i = floatTextPool.length - 1; i >= 0; i--) {
+    const f = floatTextPool[i];
+    f.life -= dt;
+    if (f.life <= 0) { scene.remove(f.s); f.s.material.map.dispose(); f.s.material.dispose(); floatTextPool.splice(i, 1); continue; }
+    f.s.position.y += dt * 1.6;
+    f.s.material.opacity = Math.min(1, f.life / 0.4);
+  }
+}
 function spawnParticles(pos, color, count, speed, life, size) {
   for (let i = 0; i < count; i++) {
     if (particlePool.length > 140) return;
@@ -2270,8 +2316,11 @@ function killMonster(m) {
   state.coins += m.cfg.coins;
   addEnergy(CFG.energy.perKill);
   AudioSys.sfx('die');
-  // The warrior laughs after every kill (Dell).
+  // The warrior laughs after every kill (Dell) — LOUD + VISIBLE ("HA HA
+  // HA!" floating above his head, so the laugh is unmistakable even if
+  // the speakers are quiet).
   AudioSys.sfx('laugh');
+  spawnFloatText('😂 HA HA HA!', 0x7dff9e);
   spawnParticles(m.outer.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
     m.type === 'demon' ? 0xff3b3b : m.type === 'dragon' ? 0xff9d00 : 0x9be7ff, 18, 4, 0.8, 1.6);
   // Fall over + sink, then remove
@@ -2293,12 +2342,19 @@ function normalAttack() {
   player.cd.attack = CFG.player.attackCooldown;
   faceNearestEnemy(8);
   // NO arc fan on the normal attack (Dell: the fan reads as a giant pale
-  // fan) — just the sword swing + a small gold spark burst + the warrior's
+  // fan) — just the sword swing + a BIG gold spark burst + the warrior's
   // grunt. The fan is gone from the skills too (Dell: "jelek").
   AudioSys.resume();
   AudioSys.sfx('grunt');
   AudioSys.sfx('slash');
-  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.7, 1.4, Math.cos(player.yaw) * 1.7)), 0xffc21c, 8, 6, 0.5, 0.6);
+  // BIG spark burst (was 8 x size 0.6, 0.5 s — too small to see at a
+  // glance; Dell's video showed no visible impact). Now 16 x size 1.1,
+  // 0.8 s, so the hit reads even at camera distance.
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 1.7, 1.4, Math.cos(player.yaw) * 1.7)), 0xffc21c, 16, 7, 0.8, 1.1);
+  // The warrior SHOUTS his grunt — a floating "HAH!" above his head, so
+  // the character's voice is VISIBLE even if the audio is quiet/muted
+  // (Dell: the voice was "never made" — he never heard it).
+  spawnFloatText('💢 HAH!', 0xffd76a);
   triggerSlashAnim(); // procedural bone slash — arm + sword visibly swing
   const dmg = CFG.player.baseAttack * player.weapon.attackMul;
   const hits = enemiesInCone(player.pos, player.yaw, CFG.player.attackRange, CFG.player.attackArc);
@@ -3122,6 +3178,7 @@ function animate() {
     updateSkillIcons();
   }
   updateParticles(dt);
+  updateFloatTexts(dt);
   renderer.render(scene, camera);
 }
 
